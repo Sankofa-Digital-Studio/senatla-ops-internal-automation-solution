@@ -126,6 +126,14 @@ test('hosted runtime is Supabase-backed and matches the reviewed commit', async 
   });
 });
 
+test('recovery-pin endpoint enforces method guard with JSON rather than SPA fallback', async ({ request }) => {
+  const response = await request.get('/api/auth/recovery-pin', { failOnStatusCode: false });
+  expect(response.status()).toBe(405);
+  expect(response.headers()['content-type'] || '').toContain('application/json');
+  const body = await response.json() as { error?: string };
+  expect(body.error).toBe('Method not allowed.');
+});
+
 test('preview landing is reachable at the exact URL and exposes the public RBAC overview', async ({ page }, testInfo) => {
   const landingUrl = `${baseUrl}/landing`;
   const response = await page.goto(landingUrl, { waitUntil: 'domcontentloaded' });
@@ -151,6 +159,31 @@ test('preview landing is reachable at the exact URL and exposes the public RBAC 
     roles: ['Site Manager', 'Administrator', 'Director'],
   });
 });
+
+test('registration route redirects to login and review bypass is absent', async ({ page }) => {
+  await page.goto('/register');
+  await expect(page).toHaveURL(new URL('/login', baseUrl).toString());
+  const bodyText = (await page.textContent('body')) || '';
+  expect(bodyText).not.toContain('Sign in with Google');
+  expect(bodyText).not.toContain('Demo Review');
+  const localReviewSession = await page.evaluate(() => localStorage.getItem('senatla_ops_local_review_session_v2'));
+  expect(localReviewSession).toBeNull();
+});
+
+for (const { protectedPath, loginPath } of [
+  { protectedPath: '/site-manager', loginPath: '/login/site' },
+  { protectedPath: '/director', loginPath: '/login/director' },
+  { protectedPath: '/asset-register', loginPath: '/login/office' },
+  { protectedPath: '/dashboards', loginPath: '/login/director' },
+  { protectedPath: '/costing-model', loginPath: '/login/director' },
+  { protectedPath: '/profile-settings', loginPath: '/login' },
+]) {
+  test(`unauthenticated ${protectedPath} route redirects to sign-in`, async ({ page }) => {
+    await page.goto(protectedPath);
+    await expect(page).toHaveURL(new URL(`${loginPath}?redirect=${encodeURIComponent(protectedPath)}`, baseUrl).toString());
+    await expect(page.getByRole('heading', { name: 'Senatla Ops' })).toBeVisible();
+  });
+}
 
 test('unauthenticated Office route redirects to sign-in and preserves the destination', async ({ page, request }, testInfo) => {
   const requestTrace = await traceRedirectChain(request, '/office-admin');
@@ -239,4 +272,43 @@ test('authorized Office QA account reaches the protected workspace', async ({ pa
     clientWidth: document.documentElement.clientWidth,
   }));
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth + 1);
+
+  await page.goto('/asset-register');
+  await expect(page).toHaveURL(new URL('/asset-register', baseUrl).toString());
+  await expect(page.locator('h1, h2').first()).toBeVisible();
+
+  await page.goto('/dashboards');
+  await expect(page).toHaveURL(new URL('/dashboards', baseUrl).toString());
+  await expect(page.locator('h1, h2').first()).toBeVisible();
 });
+
+for (const roleCheck of [
+  {
+    role: 'site',
+    loginPath: '/login/site',
+    targetPath: '/site-manager',
+    emailEnv: 'SENATLA_HOSTED_SITE_QA_EMAIL',
+    passwordEnv: 'SENATLA_HOSTED_SITE_QA_PASSWORD',
+  },
+  {
+    role: 'director',
+    loginPath: '/login/director',
+    targetPath: '/director',
+    emailEnv: 'SENATLA_HOSTED_DIRECTOR_QA_EMAIL',
+    passwordEnv: 'SENATLA_HOSTED_DIRECTOR_QA_PASSWORD',
+  },
+]) {
+  test(`authorized ${roleCheck.role} QA account reaches ${roleCheck.targetPath}`, async ({ page }) => {
+    const email = process.env[roleCheck.emailEnv]?.trim();
+    const password = process.env[roleCheck.passwordEnv];
+    test.skip(!email || !password, `Dedicated hosted ${roleCheck.role} QA credentials are required.`);
+    expect(isUatEmailAllowedOnOrigin(email!, new URL(baseUrl).origin)).toBe(true);
+
+    await page.goto(roleCheck.loginPath);
+    await page.locator('input[name="username"]').fill(email!);
+    await page.locator('input[name="password"]').fill(password!);
+    await page.getByRole('button', { name: 'Sign In' }).click();
+    await expect(page).toHaveURL(new URL(roleCheck.targetPath, baseUrl).toString());
+    await expect(page.locator('h1, h2').first()).toBeVisible();
+  });
+}
