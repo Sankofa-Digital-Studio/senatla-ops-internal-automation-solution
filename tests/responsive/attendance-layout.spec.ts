@@ -53,6 +53,24 @@ test('Site Manager delivery status renders without exposing other sites', async 
   await expect(page.getByText('Attendance delivery')).toBeVisible();
   await expect(page.getByText('accepted').first()).toBeVisible();
   await expect(page.getByText('Forbidden Test Site')).toHaveCount(0);
+  const summary = page.getByRole('group', { name: 'Crew attendance summary' });
+  const cards = summary.locator('app-erp-stat-card');
+  await expect(cards).toHaveCount(4);
+  const positions = await cards.evaluateAll((nodes) => nodes.map((node) => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return { x, y, width, height };
+  }));
+  if (testInfo.project.name === 'mobile') {
+    for (const [index, card] of positions.entries()) {
+      expect(card.x).toBe(positions[0].x);
+      expect(card.width).toBe(positions[0].width);
+      expect(card.height).toBeLessThan(96);
+      if (index) expect(card.y).toBeGreaterThan(positions[index - 1].y);
+    }
+  } else {
+    expect(positions[1].x).toBeGreaterThan(positions[0].x);
+    expect(positions[1].y).toBe(positions[0].y);
+  }
   await assertResponsiveSurface(page);
   await page.screenshot({ path: `output/playwright/${testInfo.project.name}-site-attendance.png`, fullPage: true });
 });

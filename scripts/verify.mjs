@@ -6,6 +6,7 @@ const steps = [
   { name: 'runtime-config', script: 'npm run test:runtime-config', timeoutMs: 120_000 },
   { name: 'ocr-device-uat-contract', script: 'npm run test:ocr-device-uat-contract', timeoutMs: 120_000 },
   { name: 'joel-scheduler-contract', script: 'npm run test:joel-scheduler-contract', timeoutMs: 120_000 },
+  { name: 'download-apk-contract', script: 'npm run test:download-apk-contract', timeoutMs: 120_000 },
   { name: 'lint', script: 'npm run lint', timeoutMs: 360_000 },
   { name: 'typecheck', script: 'npm run typecheck', timeoutMs: 360_000 },
   {

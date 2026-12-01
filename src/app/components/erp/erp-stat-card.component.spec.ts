@@ -33,8 +33,9 @@ describe('ErpStatCardComponent', () => {
     fixture.componentRef.setInput('badge', '+4%');
     fixture.detectChanges();
 
-    const valueEl = fixture.nativeElement.querySelector('.text-2xl');
-    expect(valueEl.className).toContain('text-yellow-400');
+    const valueEl = Array.from(fixture.nativeElement.querySelectorAll('article p') as NodeListOf<HTMLElement>)
+      .find((element) => element.textContent?.trim() === '98%');
+    expect(valueEl?.classList.contains('text-yellow-400')).toBeTrue();
     expect(fixture.nativeElement.textContent).toContain('+4%');
   });
 

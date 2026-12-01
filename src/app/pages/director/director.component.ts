@@ -1,3 +1,4 @@
+import { ErpMetricListComponent } from '../../components/erp/erp-metric-list.component';
 import { CommonModule, DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -42,7 +43,7 @@ interface DirectorActionState {
   templateUrl: './director.component.html',
   styleUrls: ['./director.component.scss'],
   standalone: true,
-  imports: [CommonModule, FormsModule, DecimalPipe, DatePipe, RouterLink, AccessibleDialogDirective, MultiDomainDashboardComponent, WorkspaceActionStripComponent],
+  imports: [ErpMetricListComponent, CommonModule, FormsModule, DecimalPipe, DatePipe, RouterLink, AccessibleDialogDirective, MultiDomainDashboardComponent, WorkspaceActionStripComponent],
 })
 export class DirectorComponent {
   readonly auth = inject(AuthService);
