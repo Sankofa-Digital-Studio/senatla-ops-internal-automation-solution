@@ -59,11 +59,11 @@ jobs:
           parsed = urlparse(value)
           if parsed.scheme != 'https' or not parsed.netloc or parsed.path not in ('', '/') or parsed.params or parsed.query or parsed.fragment:
               raise SystemExit('deployment_url must be an exact HTTPS deployment origin without a path, query, or fragment.')
-          trusted_alias = {
-              'preview': 'senatla-ops-uat.vercel.app',
-              'production': 'senatla-ops.vercel.app',
+          trusted_aliases = {
+              'preview': {'senatla-ops-uat.vercel.app', 'senatla-ops-dev.vercel.app'},
+              'production': {'senatla-ops.vercel.app'},
           }[os.environ['EXPECTED_ENVIRONMENT']]
-          if parsed.netloc != trusted_alias and not re.fullmatch(
+          if parsed.netloc not in trusted_aliases and not re.fullmatch(
               r'senatla-[a-z0-9-]+-ohhttooexcivs-projects\.vercel\.app', parsed.netloc
           ):
               raise SystemExit('deployment_url must identify a trusted Senatla Vercel deployment.')

@@ -10,6 +10,7 @@ export const test = base.extend({
       const { hostname, origin } = hostedOrigin;
       const trustedHost = hostname === 'senatla-ops.vercel.app'
         || hostname === 'senatla-ops-uat.vercel.app'
+        || hostname === 'senatla-ops-dev.vercel.app'
         || /^senatla-[a-z0-9-]+-ohhttooexcivs-projects\.vercel\.app$/.test(hostname);
       if (!trustedHost || hostedOrigin.href !== `https://${hostname}/`) {
         throw new Error('Vercel bypass requires a trusted Senatla HTTPS origin.');
@@ -17,15 +18,24 @@ export const test = base.extend({
 
       // Exchange the header for an origin-scoped cookie before launching a page.
       // Page and API requests then use the cookie jar without forwarding the header.
-      const response = await context.request.get(`${origin}/assets/runtime-config.json`, {
+      const runtimeUrl = `${origin}/assets/runtime-config.json`;
+      const response = await context.request.get(runtimeUrl, {
         maxRedirects: 0,
         headers: {
           'x-vercel-protection-bypass': secret,
           'x-vercel-set-bypass-cookie': 'true',
         },
       });
-      if (!response.ok()) {
-        throw new Error(`Vercel bypass bootstrap failed with HTTP ${response.status()}.`);
+      const status = response.status();
+      if (!response.ok() && (status < 300 || status >= 400)) {
+        throw new Error(`Vercel bypass bootstrap failed with HTTP ${status}.`);
+      }
+
+      // Vercel may exchange the header for the cookie with a redirect. Probe the
+      // fixed same-origin URL again without the header instead of following it.
+      const cookieProbe = await context.request.get(runtimeUrl, { maxRedirects: 0 });
+      if (!cookieProbe.ok()) {
+        throw new Error(`Vercel cookie verification failed with HTTP ${cookieProbe.status()}.`);
       }
     }
 
