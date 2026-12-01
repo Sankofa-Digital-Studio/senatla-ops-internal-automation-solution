@@ -76,12 +76,25 @@ test('APK resolver selects the newest immutable dev release asset', async () => 
     ok: true,
     status: 200,
     async json() {
-      return [{
-        draft: false,
-        prerelease: true,
-        tag_name: 'dev-fedcba',
-        assets: [{ name: 'senatla-ops-dev.apk', browser_download_url: resolvedRelease.downloadUrl }],
-      }];
+      return [
+        {
+          draft: false,
+          prerelease: true,
+          tag_name: 'dev-older',
+          published_at: '2026-12-01T00:38:51Z',
+          assets: [{
+            name: 'senatla-ops-dev.apk',
+            browser_download_url: resolvedRelease.downloadUrl.replace('dev-abc123', 'dev-older'),
+          }],
+        },
+        {
+          draft: false,
+          prerelease: true,
+          tag_name: 'dev-fedcba',
+          published_at: '2026-12-01T11:50:04Z',
+          assets: [{ name: 'senatla-ops-dev.apk', browser_download_url: resolvedRelease.downloadUrl }],
+        },
+      ];
     },
   });
   const release = await resolveLatestApkRelease({ fetchImpl, now: 1 });
