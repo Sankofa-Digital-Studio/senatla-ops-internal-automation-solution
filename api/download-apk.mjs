@@ -22,7 +22,10 @@ export async function resolveLatestApkRelease({ fetchImpl = fetch, now = Date.no
     });
     if (!response.ok) throw new Error(`GitHub releases request failed with HTTP ${response.status}`);
     const releases = await response.json();
-    for (const release of Array.isArray(releases) ? releases : []) {
+    const newestFirst = Array.isArray(releases)
+      ? releases.sort((a, b) => (Date.parse(b?.published_at) || 0) - (Date.parse(a?.published_at) || 0))
+      : [];
+    for (const release of newestFirst) {
       if (release?.draft || !release?.prerelease || !String(release?.tag_name || '').startsWith('dev-')) continue;
       const asset = Array.isArray(release.assets)
         ? release.assets.find((candidate) => candidate?.name === 'senatla-ops-dev.apk')
