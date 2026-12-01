@@ -16,6 +16,11 @@ on:
         required: true
         type: choice
         options: [preview, production]
+      expected_project_ref:
+        description: Approved Supabase project ref for the deployment
+        required: true
+        default: btdavpeyxtirtshovjdu
+        type: string
       rollback_commit:
         description: Reviewed rollback commit SHA
         required: true
@@ -39,6 +44,7 @@ jobs:
           DEPLOYMENT_URL: ${{ inputs.deployment_url }}
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
           EXPECTED_ENVIRONMENT: ${{ inputs.environment }}
+          EXPECTED_PROJECT_REF: ${{ inputs.expected_project_ref }}
           BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
           set +x
@@ -53,10 +59,18 @@ jobs:
           parsed = urlparse(value)
           if parsed.scheme != 'https' or not parsed.netloc or parsed.path not in ('', '/') or parsed.params or parsed.query or parsed.fragment:
               raise SystemExit('deployment_url must be an exact HTTPS deployment origin without a path, query, or fragment.')
-          if os.environ['EXPECTED_ENVIRONMENT'] == 'preview' and not parsed.netloc.endswith('.vercel.app'):
-              raise SystemExit('preview smoke requires an exact Vercel deployment URL.')
+          trusted_alias = {
+              'preview': 'senatla-ops-uat.vercel.app',
+              'production': 'senatla-ops.vercel.app',
+          }[os.environ['EXPECTED_ENVIRONMENT']]
+          if parsed.netloc != trusted_alias and not re.fullmatch(
+              r'senatla-[a-z0-9-]+-ohhttooexcivs-projects\.vercel\.app', parsed.netloc
+          ):
+              raise SystemExit('deployment_url must identify a trusted Senatla Vercel deployment.')
           if not re.fullmatch(r'[0-9a-f]{40}', os.environ['EXPECTED_COMMIT']):
               raise SystemExit('expected_commit must be a full Git commit SHA.')
+          if not re.fullmatch(r'[a-z]{20}', os.environ['EXPECTED_PROJECT_REF']):
+              raise SystemExit('expected_project_ref must be a Supabase project reference.')
           PY
           body=$(mktemp)
           headers=$(mktemp)
@@ -82,8 +96,10 @@ jobs:
             exit 1
           fi
           if ! jq -e --arg sha "$EXPECTED_COMMIT" --arg environment "$EXPECTED_ENVIRONMENT" \
-            '.build.commitSha == $sha and .build.environment == $environment' "$body" >/dev/null; then
-            echo "Protected runtime metadata does not match the reviewed commit and environment." >&2
+            --arg ref "$EXPECTED_PROJECT_REF" \
+            '.build.commitSha == $sha and .build.environment == $environment and
+              .build.projectRef == $ref and .api.supabaseUrl == ("https://" + $ref + ".supabase.co")' "$body" >/dev/null; then
+            echo "Protected runtime metadata does not match the reviewed commit, environment, and Supabase project." >&2
             exit 1
           fi
           echo "Protected runtime preflight passed."
@@ -97,13 +113,23 @@ jobs:
         env:
           QA_EMAIL: ${{ secrets.SENATLA_QA_EMAIL }}
           QA_PASSWORD: ${{ secrets.SENATLA_QA_PASSWORD }}
+          SITE_QA_EMAIL: ${{ secrets.SENATLA_HOSTED_SITE_QA_EMAIL }}
+          SITE_QA_PASSWORD: ${{ secrets.SENATLA_HOSTED_SITE_QA_PASSWORD }}
+          DIRECTOR_QA_EMAIL: ${{ secrets.SENATLA_HOSTED_DIRECTOR_QA_EMAIL }}
+          DIRECTOR_QA_PASSWORD: ${{ secrets.SENATLA_HOSTED_DIRECTOR_QA_PASSWORD }}
         run: |
-          test -n "$QA_EMAIL" || { echo "SENATLA_QA_EMAIL is required in Preview." >&2; exit 1; }
-          test -n "$QA_PASSWORD" || { echo "SENATLA_QA_PASSWORD is required in Preview." >&2; exit 1; }
+          missing=0
+          for name in QA_EMAIL QA_PASSWORD SITE_QA_EMAIL SITE_QA_PASSWORD DIRECTOR_QA_EMAIL DIRECTOR_QA_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing hosted smoke input: $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
       - id: smoke
         name: Run protected hosted smoke
         continue-on-error: true
-        run: npm run test:hosted
+        run: npm run test:hosted -- deployment-smoke.spec.ts
         env:
           CI: true
           SENATLA_HOSTED_URL: ${{ inputs.deployment_url }}
@@ -111,6 +137,10 @@ jobs:
           SENATLA_EXPECTED_ENVIRONMENT: ${{ inputs.environment }}
           SENATLA_HOSTED_QA_EMAIL: ${{ secrets.SENATLA_QA_EMAIL }}
           SENATLA_HOSTED_QA_PASSWORD: ${{ secrets.SENATLA_QA_PASSWORD }}
+          SENATLA_HOSTED_SITE_QA_EMAIL: ${{ secrets.SENATLA_HOSTED_SITE_QA_EMAIL }}
+          SENATLA_HOSTED_SITE_QA_PASSWORD: ${{ secrets.SENATLA_HOSTED_SITE_QA_PASSWORD }}
+          SENATLA_HOSTED_DIRECTOR_QA_EMAIL: ${{ secrets.SENATLA_HOSTED_DIRECTOR_QA_EMAIL }}
+          SENATLA_HOSTED_DIRECTOR_QA_PASSWORD: ${{ secrets.SENATLA_HOSTED_DIRECTOR_QA_PASSWORD }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       - name: Write sanitized deployment evidence
         if: always()

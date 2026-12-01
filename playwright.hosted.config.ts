@@ -1,7 +1,6 @@
 import { defineConfig } from 'playwright/test';
 
 const baseURL = requiredUrl(process.env.SENATLA_HOSTED_URL || 'https://senatla-ops.vercel.app');
-const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
 
 export default defineConfig({
   testDir: './tests/hosted',
@@ -19,10 +18,6 @@ export default defineConfig({
   use: {
     baseURL,
     viewport: { width: 1440, height: 900 },
-    extraHTTPHeaders: bypassSecret ? {
-      'x-vercel-protection-bypass': bypassSecret,
-      'x-vercel-set-bypass-cookie': 'true',
-    } : undefined,
     screenshot: 'off',
     trace: 'off',
     video: 'off',
