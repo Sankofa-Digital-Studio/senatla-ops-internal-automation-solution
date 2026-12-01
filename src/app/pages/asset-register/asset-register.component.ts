@@ -1,3 +1,4 @@
+import { ErpMetricListComponent } from '../../components/erp/erp-metric-list.component';
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -26,7 +27,7 @@ type OverlayMode = 'register' | 'import' | null;
   templateUrl: './asset-register.component.html',
   styleUrls: ['./asset-register.component.scss'],
   standalone: true,
-  imports: [CommonModule, FormsModule, AssetRegistrationWorkspaceComponent, AssetOperationsComponent],
+  imports: [ErpMetricListComponent, CommonModule, FormsModule, AssetRegistrationWorkspaceComponent, AssetOperationsComponent],
 })
 export class AssetRegisterComponent {
   readonly service = inject(OfficeAdminService);

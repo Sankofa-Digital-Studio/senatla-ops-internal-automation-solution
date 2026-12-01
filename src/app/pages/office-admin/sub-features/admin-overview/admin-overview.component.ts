@@ -1,3 +1,4 @@
+import { ErpMetricListComponent } from '../../../../components/erp/erp-metric-list.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -8,7 +9,7 @@ import { ErpStatusBadgeComponent, ErpStatusVariant } from '../../../../component
 @Component({
   selector: 'app-admin-overview',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe, ErpStatCardComponent, ErpStatusBadgeComponent],
+  imports: [ErpMetricListComponent, CommonModule, FormsModule, DatePipe, ErpStatCardComponent, ErpStatusBadgeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './admin-overview.component.html',
 })

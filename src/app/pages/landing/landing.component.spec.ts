@@ -61,11 +61,12 @@ describe('LandingComponent', () => {
       'Administrator',
       'Director',
     ]);
-    roleCards.forEach((card) => {
-      expect(card.querySelector('.role-card__summary')?.textContent?.trim()).toBeTruthy();
-      expect(card.querySelector('.role-card__expectation')?.textContent?.trim()).toBeTruthy();
-      expect(card.querySelector('.role-card__label')?.textContent?.trim()).toBe('Expected to');
-    });
+    expect(roleCards.map((card) => card.querySelector('.role-card__summary')?.textContent?.trim()).every(Boolean)).toBeTrue();
+    expect(roleCards.map((card) => card.querySelector('.role-card__expectation')?.textContent?.trim())).toEqual([
+      jasmine.stringMatching(/Check readiness/),
+      jasmine.stringMatching(/Update records/),
+      jasmine.stringMatching(/Review verified evidence/),
+    ]);
   });
 
   it('keeps the public RBAC section informational and distinct from the authenticated workspace', () => {

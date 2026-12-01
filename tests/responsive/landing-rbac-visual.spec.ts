@@ -35,6 +35,14 @@ test.describe('Landing page RBAC visual coverage', () => {
       expect(layout[1].y).toBeGreaterThan(layout[0].y);
       expect(layout[2].y).toBeGreaterThan(layout[1].y);
       expect(layout[0].width).toBeGreaterThan(viewport!.width * 0.75);
+      for (const card of layout) {
+        expect(card.height).toBeLessThan(200);
+      }
+
+      await cards.last().scrollIntoViewIfNeeded();
+      const backToTop = page.getByRole('button', { name: 'Scroll back to top' });
+      await expect(backToTop).toBeAttached();
+      await expect(backToTop).toHaveCSS('position', 'static');
     } else {
       expect(Math.abs(layout[1].y - layout[0].y)).toBeLessThanOrEqual(2);
       expect(Math.abs(layout[2].y - layout[0].y)).toBeLessThanOrEqual(2);
