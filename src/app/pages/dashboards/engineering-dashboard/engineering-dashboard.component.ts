@@ -1,3 +1,4 @@
+import { ErpMetricListComponent } from '../../../components/erp/erp-metric-list.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -14,7 +15,7 @@ export type JobCardTabType = 'materials' | 'labour' | 'commercial';
 @Component({
   selector: 'app-engineering-dashboard',
   standalone: true,
-  imports: [CommonModule, DecimalPipe, FormsModule, ErpStatusBadgeComponent, ErpModalComponent],
+  imports: [ErpMetricListComponent, CommonModule, DecimalPipe, FormsModule, ErpStatusBadgeComponent, ErpModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="space-y-6" id="panel-engineering" role="tabpanel" aria-labelledby="tab-engineering">
@@ -107,12 +108,12 @@ export type JobCardTabType = 'materials' | 'labour' | 'commercial';
         </div>
 
         <!-- 4 Supporting Financial Metrics (Interactive) -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-5">
+        <app-erp-metric-list class="gap-4 pt-5 sm:grid-cols-4">
           <div
             (click)="selectedProfitMetric.set('revenue')"
             (keydown.enter)="selectedProfitMetric.set('revenue')"
             (keydown.space)="$event.preventDefault(); selectedProfitMetric.set('revenue')"
-            class="cursor-pointer hover:bg-gray-800/60 p-2.5 -m-2.5 rounded-lg transition group"
+            class="cursor-pointer hover:bg-gray-800/60 p-2.5 sm:-m-2.5 rounded-lg transition group"
             role="button"
             tabindex="0"
           >
@@ -124,7 +125,7 @@ export type JobCardTabType = 'materials' | 'labour' | 'commercial';
             (click)="selectedProfitMetric.set('materials')"
             (keydown.enter)="selectedProfitMetric.set('materials')"
             (keydown.space)="$event.preventDefault(); selectedProfitMetric.set('materials')"
-            class="cursor-pointer hover:bg-gray-800/60 p-2.5 -m-2.5 rounded-lg transition group"
+            class="cursor-pointer hover:bg-gray-800/60 p-2.5 sm:-m-2.5 rounded-lg transition group"
             role="button"
             tabindex="0"
           >
@@ -136,7 +137,7 @@ export type JobCardTabType = 'materials' | 'labour' | 'commercial';
             (click)="selectedProfitMetric.set('labour')"
             (keydown.enter)="selectedProfitMetric.set('labour')"
             (keydown.space)="$event.preventDefault(); selectedProfitMetric.set('labour')"
-            class="cursor-pointer hover:bg-gray-800/60 p-2.5 -m-2.5 rounded-lg transition group"
+            class="cursor-pointer hover:bg-gray-800/60 p-2.5 sm:-m-2.5 rounded-lg transition group"
             role="button"
             tabindex="0"
           >
@@ -148,7 +149,7 @@ export type JobCardTabType = 'materials' | 'labour' | 'commercial';
             (click)="selectedProfitMetric.set('overheads')"
             (keydown.enter)="selectedProfitMetric.set('overheads')"
             (keydown.space)="$event.preventDefault(); selectedProfitMetric.set('overheads')"
-            class="cursor-pointer hover:bg-gray-800/60 p-2.5 -m-2.5 rounded-lg transition group"
+            class="cursor-pointer hover:bg-gray-800/60 p-2.5 sm:-m-2.5 rounded-lg transition group"
             role="button"
             tabindex="0"
           >
@@ -156,7 +157,7 @@ export type JobCardTabType = 'materials' | 'labour' | 'commercial';
             <p class="mt-1 font-mono text-lg font-bold text-white">R {{ profit().absorbedOverheadsExpense | number:'1.2-2' }}</p>
             <p class="text-[10px] text-gray-500">Power, gas, rent, PPE (Workshops 1-3)</p>
           </div>
-        </div>
+        </app-erp-metric-list>
       </div>
 
       <!-- Anti-Inflation Expense Lock & Governance Card -->

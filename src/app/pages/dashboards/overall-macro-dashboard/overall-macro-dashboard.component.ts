@@ -1,3 +1,4 @@
+import { ErpMetricListComponent } from '../../../components/erp/erp-metric-list.component';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { DomainDashboardService } from '../../../core/services/domain-dashboard.service';
@@ -10,7 +11,7 @@ export type MacroStatType = 'revenue' | 'costs' | 'profit' | 'cashflow';
 @Component({
   selector: 'app-overall-macro-dashboard',
   standalone: true,
-  imports: [CommonModule, DecimalPipe, ErpStatCardComponent, ErpStatusBadgeComponent, ErpModalComponent],
+  imports: [ErpMetricListComponent, CommonModule, DecimalPipe, ErpStatCardComponent, ErpStatusBadgeComponent, ErpModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="space-y-6" id="panel-overall_macro" role="tabpanel" aria-labelledby="tab-overall_macro">
@@ -50,7 +51,7 @@ export type MacroStatType = 'revenue' | 'costs' | 'profit' | 'cashflow';
       </div>
 
       <!-- 4 Top Executive Rollup Stat Cards (Interactive Drilldowns) -->
-      <div class="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <app-erp-metric-list class="gap-4 sm:auto-rows-fr sm:grid-cols-2 lg:grid-cols-4">
         <app-erp-stat-card
           title="Consolidated Revenue"
           [value]="'R ' + (macro().consolidatedRevenue | number:'1.2-2')"
@@ -92,7 +93,7 @@ export type MacroStatType = 'revenue' | 'costs' | 'profit' | 'cashflow';
           drilldownHint="Audit Cash Flow &rarr;"
           (cardClick)="statModal.set('cashflow')"
         ></app-erp-stat-card>
-      </div>
+      </app-erp-metric-list>
 
       <!-- Domain Contribution Comparison Table -->
       <div class="rounded-xl border border-gray-800 bg-gray-900 p-5 shadow-sm space-y-4">

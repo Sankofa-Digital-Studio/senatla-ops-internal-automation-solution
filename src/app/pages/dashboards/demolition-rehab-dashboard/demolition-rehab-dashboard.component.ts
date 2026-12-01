@@ -1,3 +1,4 @@
+import { ErpMetricListComponent } from '../../../components/erp/erp-metric-list.component';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { DomainDashboardService } from '../../../core/services/domain-dashboard.service';
@@ -12,7 +13,7 @@ export type ContractDetailTab = 'boq' | 'claims' | 'salvage' | 'compliance';
 @Component({
   selector: 'app-demolition-rehab-dashboard',
   standalone: true,
-  imports: [CommonModule, DecimalPipe, ErpStatCardComponent, ErpStatusBadgeComponent, ErpModalComponent],
+  imports: [ErpMetricListComponent, CommonModule, DecimalPipe, ErpStatCardComponent, ErpStatusBadgeComponent, ErpModalComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="space-y-6" id="panel-demolition_rehabilitation" role="tabpanel" aria-labelledby="tab-demolition_rehabilitation">
@@ -47,7 +48,7 @@ export type ContractDetailTab = 'boq' | 'claims' | 'salvage' | 'compliance';
       </div>
 
       <!-- 4 Top Executive Stat Cards (Clickable Drilldowns) -->
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <app-erp-metric-list class="gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <app-erp-stat-card
           title="Total Contract Portfolio"
           [value]="'R ' + (summary().totalContractsValue | number:'1.2-2')"
@@ -90,7 +91,7 @@ export type ContractDetailTab = 'boq' | 'claims' | 'salvage' | 'compliance';
           drilldownHint="Tonnage & Rates &rarr;"
           (cardClick)="openStatDrilldown('salvage')"
         ></app-erp-stat-card>
-      </div>
+      </app-erp-metric-list>
 
       <!-- Active Contracts Deep-Dive Cards (Clickable Drilldowns) -->
       <div class="space-y-4">

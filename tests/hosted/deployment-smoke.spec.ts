@@ -138,7 +138,11 @@ test('preview landing is reachable at the exact URL and exposes the public RBAC 
   await expect(rbacSection).toContainText('Site Manager');
   await expect(rbacSection).toContainText('Administrator');
   await expect(rbacSection).toContainText('Director');
-  await expect(rbacSection).toContainText('Expected to');
+  const responsibilities = rbacSection.locator('.role-card__expectation');
+  await expect(responsibilities).toHaveCount(3);
+  for (const responsibility of await responsibilities.all()) {
+    await expect(responsibility).toHaveText(/\S/);
+  }
   await expect(rbacSection).toContainText('before sign-in');
 
   await writeEvidence(testInfo, {

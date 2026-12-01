@@ -47,7 +47,7 @@
       </div>
     </section>
 
-    <section class="metric-row" aria-label="Workspace summary">
+    <app-erp-metric-list class="metric-row" role="group" aria-label="Workspace summary">
       <button type="button" class="metric" [class.selected]="readinessFilter() === 'all' && verificationFilter() === 'all'" (click)="clearFilters()">
         <span class="metric-symbol neutral" aria-hidden="true">◇</span><span><small>Total assets</small><strong>{{ workspaceAssets().length }}</strong></span>
       </button>
@@ -63,7 +63,7 @@
       <button type="button" class="metric" [class.selected]="readinessFilter() === 'blocked' && verificationFilter() === 'all'" (click)="updateReadinessFilter('blocked')">
         <span class="metric-symbol blocked" aria-hidden="true">−</span><span><small>Out of service</small><strong>{{ blockedCount() }}</strong></span>
       </button>
-    </section>
+    </app-erp-metric-list>
 
     <section class="register-workspace">
       <aside class="filter-rail">

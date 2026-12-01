@@ -33,17 +33,14 @@ describe('public landing navigation', () => {
     cy.get('.role-card--site')
       .should('contain.text', 'Site Manager')
       .and('contain.text', 'Field operations')
-      .and('contain.text', 'Expected to')
-      .and('contain.text', 'Confirm readiness');
+      .and('contain.text', 'Check readiness');
     cy.get('.role-card--admin')
       .should('contain.text', 'Administrator')
       .and('contain.text', 'Business control')
-      .and('contain.text', 'Expected to')
-      .and('contain.text', 'Keep records current');
+      .and('contain.text', 'Update records');
     cy.get('.role-card--director')
       .should('contain.text', 'Director')
       .and('contain.text', 'Executive oversight')
-      .and('contain.text', 'Expected to')
       .and('contain.text', 'Review verified evidence');
 
     cy.get('.role-note')

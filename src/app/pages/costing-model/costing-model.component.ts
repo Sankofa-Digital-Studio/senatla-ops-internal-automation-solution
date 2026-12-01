@@ -1,3 +1,4 @@
+import { ErpMetricListComponent } from '../../components/erp/erp-metric-list.component';
 import { Component, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -11,7 +12,7 @@ import { createProposalPdf, createProposalWorkbook, proposalFilename } from '../
 @Component({
   selector: 'app-costing-model',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [ErpMetricListComponent, CommonModule, FormsModule, RouterLink],
   templateUrl: './costing-model.component.html',
   styleUrls: ['./costing-model.component.scss'],
 })

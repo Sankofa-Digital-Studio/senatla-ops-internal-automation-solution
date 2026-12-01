@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DomainDashboardService } from '../../../core/services/domain-dashboard.service';
 import { OperationalDomain } from '../../../core/models/domain-dashboard.models';
+import { ErpMetricListComponent } from '../../../components/erp/erp-metric-list.component';
 
 @Component({
   selector: 'app-domain-navigation-switcher',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, ErpMetricListComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav
@@ -14,7 +15,7 @@ import { OperationalDomain } from '../../../core/models/domain-dashboard.models'
       role="tablist"
       aria-label="Operational Domain Switcher"
     >
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+      <app-erp-metric-list class="gap-2 sm:grid-cols-2 md:grid-cols-4">
         @for (domain of service.domains(); track domain.id) {
           <button
             type="button"
@@ -23,7 +24,7 @@ import { OperationalDomain } from '../../../core/models/domain-dashboard.models'
             [attr.aria-selected]="service.activeDomain() === domain.id"
             [attr.aria-controls]="'panel-' + domain.id"
             (click)="select(domain.id)"
-            class="group relative flex flex-col justify-between rounded-xl p-3 text-left transition-all duration-200 border"
+            class="group relative flex min-w-0 flex-col justify-between rounded-xl p-3 text-left transition-all duration-200 border"
             [ngClass]="buttonClasses(domain.id)"
           >
             <!-- Top Row: Short Code & Status Badge -->
@@ -46,11 +47,11 @@ import { OperationalDomain } from '../../../core/models/domain-dashboard.models'
             </div>
 
             <!-- Domain Title & Subtitle -->
-            <div class="mt-2.5">
+            <div class="mt-1.5 sm:mt-2.5">
               <p class="text-xs sm:text-sm font-bold tracking-tight text-white group-hover:text-yellow-400 transition-colors">
                 {{ domain.label }}
               </p>
-              <p class="mt-0.5 line-clamp-1 text-[11px] text-gray-400">
+              <p class="mt-0.5 text-[11px] text-gray-400 sm:line-clamp-1">
                 {{ domain.description }}
               </p>
             </div>
@@ -64,7 +65,7 @@ import { OperationalDomain } from '../../../core/models/domain-dashboard.models'
             }
           </button>
         }
-      </div>
+      </app-erp-metric-list>
     </nav>
   `,
 })
