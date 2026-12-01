@@ -44,7 +44,7 @@
   </div>
 
   <!-- Summary KPI Bar -->
-  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+  <app-erp-metric-list class="metric-list--simple gap-3 sm:grid-cols-4" role="group" aria-label="Timesheet summary">
     <div class="rounded-xl border border-gray-800 bg-gray-900/60 p-3">
       <p class="text-[10px] uppercase font-bold text-gray-500">Present</p>
       <p class="text-xl font-bold text-emerald-400 mt-1">{{ attendanceSummary().present }}</p>
@@ -61,7 +61,7 @@
       <p class="text-[10px] uppercase font-bold text-gray-500">Total Scheduled</p>
       <p class="text-xl font-bold text-white mt-1">{{ attendanceSummary().total }}</p>
     </div>
-  </div>
+  </app-erp-metric-list>
 
   <!-- Timesheets Table -->
   <div class="rounded-xl border border-gray-800 bg-gray-900/60 overflow-hidden">
