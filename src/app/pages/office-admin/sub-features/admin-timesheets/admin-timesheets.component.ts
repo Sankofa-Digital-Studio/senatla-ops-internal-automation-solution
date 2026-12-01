@@ -1,3 +1,4 @@
+import { ErpMetricListComponent } from '../../../../components/erp/erp-metric-list.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -9,7 +10,7 @@ import { ErpStatusBadgeComponent } from '../../../../components/erp/erp-status-b
 @Component({
   selector: 'app-admin-timesheets',
   standalone: true,
-  imports: [CommonModule, FormsModule, ErpExportTriggerComponent, ErpStatusBadgeComponent],
+  imports: [ErpMetricListComponent, CommonModule, FormsModule, ErpExportTriggerComponent, ErpStatusBadgeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './admin-timesheets.component.html',
 })

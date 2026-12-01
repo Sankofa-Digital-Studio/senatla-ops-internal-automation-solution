@@ -1,25 +1,18 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { expect, test, type APIRequestContext, type Page, type TestInfo } from 'playwright/test';
+import { expect, type APIRequestContext, type Page, type TestInfo } from 'playwright/test';
+import { bypassConfigured, hostedOrigin, test } from './fixtures';
 import { isUatEmailAllowedOnOrigin } from '../../src/app/core/auth/access-email-policy';
 
 const MAX_REDIRECT_HOPS = 8;
-const baseUrl = requiredBaseUrl(process.env.SENATLA_HOSTED_URL || 'https://senatla-ops.vercel.app');
-const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
+const baseUrl = hostedOrigin.origin;
 
 type RedirectHop = {
   url: string;
   status: number;
   location?: string;
   setCookieNames: string[];
-  bypassHeaderConfigured: boolean;
-  bypassCookieHeaderConfigured: boolean;
+  bypassBootstrapConfigured: boolean;
 };
-
-function requiredBaseUrl(value: string): string {
-  const parsed = new URL(value);
-  if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('SENATLA_HOSTED_URL must use HTTP or HTTPS.');
-  return parsed.toString().replace(/\/$/, '');
-}
 
 function safeUrl(value: string): string {
   const parsed = new URL(value, baseUrl);
@@ -55,8 +48,7 @@ async function traceRedirectChain(request: APIRequestContext, path: string): Pro
       status: response.status(),
       ...(location ? { location: safeUrl(location) } : {}),
       setCookieNames: cookieNames(headers),
-      bypassHeaderConfigured: Boolean(bypassSecret),
-      bypassCookieHeaderConfigured: Boolean(bypassSecret),
+      bypassBootstrapConfigured: bypassConfigured,
     });
 
     if (response.status() < 300 || response.status() > 399 || !location) {
@@ -122,7 +114,7 @@ test('hosted runtime is Supabase-backed and matches the reviewed commit', async 
     anonKeyPresent: Boolean(config.api?.supabaseAnonKey?.trim()),
     commitSha: config.build?.commitSha || null,
     environment: config.build?.environment || null,
-    bypassHeadersConfigured: Boolean(bypassSecret),
+    bypassBootstrapConfigured: bypassConfigured,
   });
 });
 
@@ -146,7 +138,11 @@ test('preview landing is reachable at the exact URL and exposes the public RBAC 
   await expect(rbacSection).toContainText('Site Manager');
   await expect(rbacSection).toContainText('Administrator');
   await expect(rbacSection).toContainText('Director');
-  await expect(rbacSection).toContainText('Expected to');
+  const responsibilities = rbacSection.locator('.role-card__expectation');
+  await expect(responsibilities).toHaveCount(3);
+  for (const responsibility of await responsibilities.all()) {
+    await expect(responsibility).toHaveText(/\S/);
+  }
   await expect(rbacSection).toContainText('before sign-in');
 
   await writeEvidence(testInfo, {
@@ -155,7 +151,7 @@ test('preview landing is reachable at the exact URL and exposes the public RBAC 
     finalUrl: page.url(),
     status: response?.status() ?? null,
     unauthenticated: true,
-    bypassHeadersConfigured: Boolean(bypassSecret),
+    bypassBootstrapConfigured: bypassConfigured,
     roles: ['Site Manager', 'Administrator', 'Director'],
   });
 });
@@ -207,7 +203,7 @@ test('unauthenticated Office route redirects to sign-in and preserves the destin
       cookiesTruncated: browserCookies.length > 32,
     },
     vercel: {
-      bypassSecretConfigured: Boolean(bypassSecret),
+      bypassSecretConfigured: bypassConfigured,
       bypassHeaderNames: ['x-vercel-protection-bypass', 'x-vercel-set-bypass-cookie'],
       bypassCookieSetObserved: browserCookies.some((cookie) => cookie.name.toLowerCase().includes('vercel')),
     },

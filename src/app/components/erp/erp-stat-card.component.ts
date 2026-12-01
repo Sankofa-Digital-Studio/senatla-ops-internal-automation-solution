@@ -10,7 +10,7 @@ export type ErpStatTone = 'default' | 'accent' | 'success' | 'warning' | 'danger
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <article
-      class="flex h-full min-h-[146px] flex-col justify-between rounded-xl border bg-gray-900 p-4 transition-all select-none"
+      class="flex h-full min-w-0 flex-col justify-between rounded-xl border bg-gray-900 px-3 py-2 transition-all select-none sm:min-h-[146px] sm:p-4"
       [ngClass]="[
         borderClass(),
         interactive()
@@ -23,13 +23,13 @@ export type ErpStatTone = 'default' | 'accent' | 'success' | 'warning' | 'danger
       (click)="onCardClick()"
       (keydown)="onKeydown($event)"
     >
-      <div class="flex items-start justify-between gap-3">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
-            <span>{{ title() }}</span>
+      <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+        <div class="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 sm:block">
+          <p class="flex min-w-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gray-400">
+            <span class="[overflow-wrap:anywhere]">{{ title() }}</span>
             @if (interactive()) {
               <svg
-                class="w-3.5 h-3.5 text-yellow-500 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all"
+                class="h-3.5 w-3.5 shrink-0 text-yellow-500 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -38,13 +38,13 @@ export type ErpStatTone = 'default' | 'accent' | 'success' | 'warning' | 'danger
               </svg>
             }
           </p>
-          <p class="mt-2 text-2xl font-bold tracking-tight" [ngClass]="valueColorClass()">
+          <p class="ml-auto text-xl font-bold tracking-tight [overflow-wrap:anywhere] sm:mt-2 sm:text-2xl" [ngClass]="valueColorClass()">
             {{ value() }}
           </p>
         </div>
         @if (badge()) {
           <span
-            class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border"
+            class="inline-flex max-w-full items-center rounded border px-2 py-0.5 text-[11px] font-medium [overflow-wrap:anywhere]"
             [ngClass]="badgeClass()"
           >
             {{ badge() }}
@@ -52,8 +52,8 @@ export type ErpStatTone = 'default' | 'accent' | 'success' | 'warning' | 'danger
         }
       </div>
       @if (subtext()) {
-        <div class="mt-2 text-xs text-gray-400 flex items-center justify-between gap-2">
-          <span class="truncate">{{ subtext() }}</span>
+        <div class="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs text-gray-400 sm:mt-2">
+          <span class="min-w-0 [overflow-wrap:anywhere]">{{ subtext() }}</span>
           @if (interactive()) {
             <span class="text-[10px] font-bold text-yellow-400/90 group-hover:text-yellow-300 group-hover:underline shrink-0">
               {{ drilldownHint() || 'Trace &rarr;' }}
@@ -61,7 +61,7 @@ export type ErpStatTone = 'default' | 'accent' | 'success' | 'warning' | 'danger
           }
         </div>
       } @else if (interactive()) {
-        <div class="mt-2 text-right">
+        <div class="mt-1 text-right sm:mt-2">
           <span class="text-[10px] font-bold text-yellow-400/90 group-hover:text-yellow-300 group-hover:underline">
             {{ drilldownHint() || 'Trace &rarr;' }}
           </span>

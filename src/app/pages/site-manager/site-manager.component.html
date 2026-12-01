@@ -134,12 +134,12 @@
           <button type="button" (click)="managerMode.set('workshop'); saveManagerControl()" class="rounded px-2 py-1 text-[10px] font-bold uppercase" [class.bg-indigo-400]="managerMode() === 'workshop'" [class.text-black]="managerMode() === 'workshop'">Workshop</button>
         </div>
       </div>
-      <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <app-erp-metric-list class="metric-list--simple mt-3 gap-2 sm:grid-cols-4" role="group" aria-label="Site operations summary">
         <button type="button" (click)="selectTab('attendance')" class="rounded-lg border border-gray-800 bg-gray-950 p-2 text-left"><span class="block text-[10px] uppercase text-gray-500">Crew present</span><strong class="text-lg text-emerald-300">{{ registerSummary().present }}/{{ registerSummary().total }}</strong></button>
         <button type="button" (click)="selectTab('operations')" class="rounded-lg border border-gray-800 bg-gray-950 p-2 text-left"><span class="block text-[10px] uppercase text-gray-500">Open blockers</span><strong class="text-lg text-amber-300">{{ openBlockers().length }}</strong></button>
         <button type="button" (click)="selectTab('operations')" class="rounded-lg border border-gray-800 bg-gray-950 p-2 text-left"><span class="block text-[10px] uppercase text-gray-500">Work packages</span><strong class="text-lg text-sky-300">{{ workshopWorkItems.length }}</strong></button>
         <button type="button" (click)="selectTab('signoff')" class="rounded-lg border border-gray-800 bg-gray-950 p-2 text-left"><span class="block text-[10px] uppercase text-gray-500">Next action</span><strong class="text-xs text-white">{{ !shiftObjective.trim() ? 'Set shift plan' : openBlockers().length ? 'Review blockers' : 'Continue workflow' }}</strong></button>
-      </div>
+      </app-erp-metric-list>
     </section>
 
     <!-- Mobile Quick-Jump Tab Bar -->
@@ -402,7 +402,7 @@
   <!-- ========================================== -->
   <main *ngIf="activeTab() === 'attendance'" class="flex-1 p-4 sm:p-6 max-w-5xl mx-auto w-full space-y-4">
     <!-- Crew Summary Stat Cards -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <app-erp-metric-list class="gap-3 sm:grid-cols-4" role="group" aria-label="Crew attendance summary">
       <app-erp-stat-card
         title="Total Crew"
         [value]="registerSummary().total"
@@ -426,7 +426,7 @@
         [badge]="registerSummary().completionPercent + '% done'"
         tone="warning">
       </app-erp-stat-card>
-    </div>
+    </app-erp-metric-list>
 
     <!-- Date Navigation & Shift Filtering Bar -->
     <div class="rounded-xl border border-gray-800 bg-gray-900 p-3 space-y-3">
@@ -844,7 +844,7 @@
     <!-- Shift Reconciliation Card -->
     <section class="rounded-2xl border border-gray-800 bg-gray-900 p-5 space-y-4">
       <h3 class="text-base font-bold text-white">Daily Shift Summary</h3>
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+      <app-erp-metric-list class="metric-list--simple gap-3 sm:grid-cols-4 sm:text-center">
         <div class="rounded-xl border border-gray-800 bg-gray-950 p-3">
           <span class="text-[10px] font-bold uppercase text-gray-500">Present</span>
           <p class="text-2xl font-bold text-emerald-400 mt-1">{{ registerSummary().present }}</p>
@@ -861,7 +861,7 @@
           <span class="text-[10px] font-bold uppercase text-gray-500">Trips Away</span>
           <p class="text-2xl font-bold text-sky-400 mt-1">{{ tripLogs.length }}</p>
         </div>
-      </div>
+      </app-erp-metric-list>
 
       <div class="rounded-lg border border-gray-800 bg-gray-950 p-3 text-xs text-gray-300 space-y-1">
         <p><strong>Site:</strong> {{ localSiteName }}</p>

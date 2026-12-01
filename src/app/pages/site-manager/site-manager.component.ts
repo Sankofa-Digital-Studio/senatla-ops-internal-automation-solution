@@ -1,3 +1,4 @@
+import { ErpMetricListComponent } from '../../components/erp/erp-metric-list.component';
 import { CommonModule, DatePipe } from '@angular/common';
 import { Component, ElementRef, OnDestroy, ViewChild, inject, computed, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
@@ -46,6 +47,7 @@ type OperationalBlocker = ManagerControlState['operationalBlockers'][number];
   styleUrls: ['./site-manager.component.scss'],
   standalone: true,
   imports: [
+    ErpMetricListComponent,
     CommonModule,
     FormsModule,
     DatePipe,

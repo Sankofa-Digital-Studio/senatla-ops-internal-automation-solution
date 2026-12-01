@@ -31,12 +31,12 @@
 
     <section aria-labelledby="proposal-summary-heading">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h2 id="proposal-summary-heading" class="text-lg font-bold">Live summary</h2><span class="text-sm text-amber-200" aria-live="polite">{{ summary().pricedLines }} priced · {{ summary().unpricedLines }} unpriced lines</span></div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-live="polite">
+      <app-erp-metric-list class="metric-list--simple gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-live="polite">
         <div class="rounded-xl border border-gray-700 bg-gray-900 p-4"><p class="text-xs text-gray-300">Direct spend</p><p class="text-lg sm:text-xl font-black text-white">{{ summary().directSpend | currency:'ZAR':'symbol-narrow':'1.2-2' }}</p></div>
         <div class="rounded-xl border border-gray-700 bg-gray-900 p-4"><p class="text-xs text-gray-300">Project cost</p><p class="text-lg sm:text-xl font-black text-white">{{ summary().projectCost | currency:'ZAR':'symbol-narrow':'1.2-2' }}</p></div>
         <div class="rounded-xl border border-gray-700 bg-gray-900 p-4"><p class="text-xs text-gray-300">Tender excl. VAT</p><p class="text-lg sm:text-xl font-black text-white">{{ summary().tenderExclVat | currency:'ZAR':'symbol-narrow':'1.2-2' }}</p></div>
         <div class="rounded-xl border border-yellow-500/60 bg-yellow-950/30 p-4"><p class="text-xs text-yellow-200">Tender incl. VAT</p><p class="text-lg sm:text-xl font-black text-yellow-300">{{ summary().tenderInclVat | currency:'ZAR':'symbol-narrow':'1.2-2' }}</p></div>
-      </div>
+      </app-erp-metric-list>
     </section>
 
     <section class="rounded-xl border border-gray-700 bg-gray-900 p-4 sm:p-5" aria-labelledby="commercial-heading">
