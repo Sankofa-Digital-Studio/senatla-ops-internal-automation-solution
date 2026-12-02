@@ -8,6 +8,7 @@
     <button type="button" (click)="office.retryWorkspaceLoad()" [disabled]="office.isLoading()" class="mt-2 min-h-11 rounded border border-amber-400 px-4 py-2 disabled:opacity-50">Retry workspace load</button>
   </div>
 }
+<app-workspace-completeness [collections]="office.collectionCompleteness()" />
 <div class="min-h-full bg-gray-950 font-sans text-gray-200 pb-16">
   <header data-tour="director-overview" class="border-b border-gray-800 bg-gray-900/90 backdrop-blur px-4 sm:px-6 py-4 sticky top-0 z-30 shadow-md">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -130,7 +131,7 @@
           <p class="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">Primary decision KPI</p>
           <h2 id="director-primary-kpi-title" class="mt-1 text-sm font-bold uppercase tracking-widest text-white">Items requiring attention</h2>
           <p class="mt-2 text-5xl font-black leading-none text-white">{{ decisionSummary().total }}</p>
-          <p class="mt-2 text-xs text-emerald-100">{{ decisionSummary().reports }} reports · {{ decisionSummary().approvals }} approvals · {{ decisionSummary().invoices }} invoices · {{ decisionSummary().failedIntegrations }} failed integrations</p>
+          <p class="mt-2 text-xs text-emerald-100">{{ decisionSummary().reports }} reports · {{ office.pendingApprovalCount() === null ? 'Approval total unavailable' : decisionSummary().approvals + (office.approvalCountStale() ? ' approvals (last loaded)' : ' approvals') }} · {{ decisionSummary().invoices }} invoices · {{ decisionSummary().failedIntegrations }} failed integrations</p>
         </div>
         <button type="button" (click)="setTab('approvals')" class="min-h-11 rounded-xl bg-emerald-400 px-4 py-2.5 text-xs font-black text-gray-950 shadow-lg hover:bg-emerald-300">Open decision queue</button>
       </div>
@@ -174,9 +175,9 @@
           </div>
           <p class="text-xs text-gray-400 mt-0.5">Automated 5-record operational packs plus normalized review items with status, age, evidence, and a routed next action.</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <span class="rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 px-3 py-1 text-xs font-bold">
-            {{ decisionSummary().total }} item(s) requiring attention
+            {{ decisionSummary().total }} {{ office.pendingApprovalCount() === null ? 'visible ' : '' }}item(s) requiring attention
           </span>
         <span *ngIf="decisionSummary().invoices || decisionSummary().failedIntegrations" class="rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30 px-3 py-1 text-xs font-bold">
           {{ decisionSummary().invoices }} invoice(s) · {{ decisionSummary().failedIntegrations }} failed integration(s)
@@ -184,8 +185,8 @@
         </div>
       </div>
 
-      <div data-testid="director-decision-queue-items" class="grid gap-3 md:grid-cols-2">
-        <article *ngFor="let item of decisionQueueItems()" class="director-queue-card rounded-xl border border-gray-800 bg-gray-950 p-4 shadow-sm">
+      <div data-testid="director-decision-queue-items" class="grid min-w-0 gap-3 md:grid-cols-2">
+        <article *ngFor="let item of decisionQueueItems()" class="director-queue-card min-w-0 break-words rounded-xl border border-gray-800 bg-gray-950 p-4 shadow-sm">
           <div class="flex items-start justify-between gap-3">
             <div>
               <p class="text-sm font-bold text-white">{{ item.label }}</p>
@@ -197,17 +198,30 @@
             <span class="rounded-md border border-gray-700 bg-gray-900 px-2 py-1 text-gray-400">{{ queueAge(item.createdAt) }}</span>
             <span *ngFor="let evidence of item.evidence" class="rounded-md border border-gray-800 bg-gray-900 px-2 py-1 text-gray-300">{{ evidence }}</span>
           </div>
-          <div class="mt-3 flex justify-end">
-            <ng-container *ngIf="item.report as report; else routedQueueAction">
+          <div class="mt-3 flex flex-wrap justify-end gap-2">
+            @if (item.approval; as approval) {
+              @if (office.canReviewApproval(approval)) {
+                @if (office.canApproveApproval(approval)) {
+                  <button type="button" (click)="decideApproval(approval, 'approve')" [disabled]="approvalDecisionBusy() || office.approvalCountStale() || office.approvalLoading() || office.isLoading()" class="min-h-11 rounded-lg border border-green-800 px-3 text-xs font-bold text-green-300 disabled:opacity-50">Approve</button>
+                } @else {
+                  <p class="w-full text-xs text-gray-400">Approval requires asset-write access.</p>
+                }
+                <button type="button" (click)="decideApproval(approval, 'reject')" [disabled]="approvalDecisionBusy() || office.approvalCountStale() || office.approvalLoading() || office.isLoading()" class="min-h-11 rounded-lg border border-red-800 px-3 text-xs font-bold text-red-300 disabled:opacity-50">Reject</button>
+              } @else {
+                <p class="text-xs text-gray-400">A different reviewer is required.</p>
+              }
+            } @else if (item.report; as report) {
               <button type="button" (click)="openReportModal(report)" class="min-h-11 rounded-lg border border-gray-700 px-3 py-2 text-xs font-bold text-gray-200 hover:bg-gray-800">Inspect and decide</button>
-            </ng-container>
-            <ng-template #routedQueueAction>
+            } @else {
               <button type="button" (click)="setTab(item.destination)" class="min-h-11 rounded-lg border border-cyan-500/40 px-3 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-950/50">Open {{ item.destination === 'costs' ? 'costs & invoices' : 'approvals' }}</button>
-            </ng-template>
+            }
           </div>
         </article>
-        <p *ngIf="!decisionQueueItems().length" class="rounded-xl border border-gray-800 bg-gray-950 p-5 text-center text-xs text-gray-400 md:col-span-2">No decisions or failed integrations require attention.</p>
+        <p *ngIf="!decisionQueueItems().length && office.pendingApprovalCount() === 0 && !office.approvalCountStale()" class="rounded-xl border border-gray-800 bg-gray-950 p-5 text-center text-xs text-gray-400 md:col-span-2">No decisions or failed integrations require attention.</p>
       </div>
+
+      <p *ngIf="approvalDecisionFeedback()" role="status" class="text-sm text-gray-200">{{ approvalDecisionFeedback() }}</p>
+      <app-pending-approval-controls />
 
       <!-- Pending Reports List -->
       <div *ngIf="pendingExecutiveReports().length; else noReports" class="space-y-4">
@@ -308,8 +322,8 @@
         </article>
         <article class="rounded-xl border border-gray-800 bg-gray-900 p-4 shadow-sm">
           <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Pending approvals</p>
-          <p class="mt-2 text-2xl font-bold text-white">{{ decisionSummary().total }}</p>
-          <p class="text-sm text-gray-400 mt-1">{{ decisionSummary().reports }} packs · {{ decisionSummary().approvals }} approvals</p>
+          <p class="mt-2 text-2xl font-bold text-white">{{ office.pendingApprovalCount() ?? '–' }}</p>
+          <p class="text-sm text-gray-400 mt-1">{{ decisionSummary().reports }} packs · {{ office.pendingApprovalCount() === null ? 'Approval total unavailable' : decisionSummary().approvals + (office.approvalCountStale() ? ' approvals (last loaded)' : ' approvals') }}</p>
           <button type="button" (click)="setTab('approvals')" class="mt-2 text-xs font-bold text-emerald-300 underline underline-offset-2">Open review queue</button>
         </article>
         <article class="rounded-xl border border-gray-800 bg-gray-900 p-4 shadow-sm">

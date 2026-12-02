@@ -8,6 +8,7 @@
     <button type="button" (click)="service.retryWorkspaceLoad()" [disabled]="service.isLoading()" class="mt-2 min-h-11 rounded border border-amber-400 px-4 py-2 disabled:opacity-50">Retry workspace load</button>
   </div>
 }
+<app-workspace-completeness [collections]="service.collectionCompleteness()" />
 <ng-container *ngIf="service.isHydrated(); else loadingState">
   <div class="admin-shell flex min-h-dvh flex-col bg-gray-950 text-white">
     <header class="border-b border-gray-800 bg-gray-900 px-4 py-4">
@@ -275,25 +276,52 @@
         <div class="grid gap-4 xl:grid-cols-2"><article class="rounded-2xl border border-gray-800 bg-gray-900 p-4"><h3 class="text-sm font-bold uppercase text-gray-400">Attributed sites and jobs</h3><div class="mt-4 space-y-3"><div *ngFor="let group of attributedSiteCosts()" class="rounded-xl border border-gray-800 bg-gray-950 p-3"><div class="flex flex-col gap-2 sm:flex-row sm:justify-between"><div><p class="font-semibold">{{ group.siteName }}</p><p class="text-xs text-gray-500">{{ group.jobNumber }} · {{ group.sourceCount }} source(s)</p></div><p class="font-mono font-bold text-emerald-300">R {{ group.recognizedAmount | number:'1.2-2' }}</p></div></div></div></article><article data-testid="unattributed-cost-queue" class="rounded-2xl border border-amber-900 bg-gray-900 p-4"><h3 class="text-sm font-bold uppercase text-amber-300">Unattributed cost queue</h3><p class="mt-1 text-xs text-gray-500">Resolve ownership in the authoritative source record.</p><div class="mt-4 space-y-3"><div *ngFor="let row of unattributedCosts()" class="rounded-xl border border-gray-800 bg-gray-950 p-3"><div class="flex flex-col gap-2 sm:flex-row sm:justify-between"><div><p class="font-semibold capitalize">{{ costLabel(row.sourceType) }}</p><p class="text-xs text-gray-500">{{ row.costDate | date:'mediumDate' }} · {{ costLabel(row.sourceStatus) }}</p><p class="mt-1 text-xs text-amber-200">{{ row.qualityReasons.join(' · ') }}</p></div><p class="font-mono font-bold text-amber-300">R {{ (row.sourceAmount || 0) | number:'1.2-2' }}</p></div></div><p *ngIf="!unattributedCosts().length" class="text-sm text-emerald-300">No unattributed costs.</p></div></article></div>
       </section>      <section *ngIf="activeTab() === 'approvals'" class="rounded-2xl border border-gray-800 bg-gray-900 p-4">
         <h2 class="text-sm font-bold uppercase tracking-wider text-gray-400">Approval Queue</h2>
-        <p class="mt-1 text-xs text-gray-500">Maker-checker enforced for sensitive actions. The requester cannot approve their own item.</p>
+        <p class="mt-1 text-xs text-gray-400">Approval decisions require a different reviewer from the requester.</p>
         <div class="mt-4 space-y-3">
-          <div *ngFor="let request of service.approvals()" class="rounded-xl border border-gray-800 bg-gray-950 px-3 py-3">
-            <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="rounded-full border border-gray-700 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-300">{{ request.requestType }}</span>
-                  <span class="rounded-full border border-gray-700 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-yellow-300">{{ request.status }}</span>
+          @for (request of service.pendingApprovals(); track request.id) {
+            <article class="min-w-0 break-words rounded-xl border border-gray-800 bg-gray-950 p-3">
+              <p class="text-xs font-bold uppercase text-gray-300">{{ request.requestType }}</p>
+              <p class="mt-2 text-sm font-semibold">{{ request.requestedByName }}</p>
+              <p class="text-xs text-gray-400">{{ request.createdAt | date:'short' }}</p>
+              @if (service.canReviewApproval(request)) {
+                <div class="mt-2 flex flex-wrap gap-2">
+                  @if (service.canApproveApproval(request)) {
+                    <button type="button" (click)="approveRequest(request.id)" [disabled]="busy() || service.approvalCountStale() || service.approvalLoading() || service.isLoading()" class="min-h-11 rounded-lg border border-green-800 px-3 text-xs font-bold text-green-300 disabled:opacity-50">Approve</button>
+                  } @else {
+                    <p class="w-full text-xs text-gray-400">Approval requires asset-write access.</p>
+                  }
+                  <button type="button" (click)="rejectRequest(request.id)" [disabled]="busy() || service.approvalCountStale() || service.approvalLoading() || service.isLoading()" class="min-h-11 rounded-lg border border-red-800 px-3 text-xs font-bold text-red-300 disabled:opacity-50">Reject</button>
                 </div>
-                <p class="mt-2 text-sm font-semibold">{{ request.requestedByName }}</p>
-                <p class="text-xs text-gray-500">{{ request.createdAt | date:'short' }}</p>
-              </div>
-              <div class="flex flex-wrap gap-2" *ngIf="request.status === 'pending'">
-                <button type="button" (click)="approveRequest(request.id)" [disabled]="busy()" class="rounded-lg border border-green-900 px-3 py-2 text-xs font-bold uppercase tracking-wider text-green-300">Approve</button>
-                <button type="button" (click)="rejectRequest(request.id)" [disabled]="busy()" class="rounded-lg border border-red-900 px-3 py-2 text-xs font-bold uppercase tracking-wider text-red-300">Reject</button>
-              </div>
-            </div>
-          </div>
+              }
+            </article>
+          }
         </div>
+        <div class="mt-4">
+          <app-pending-approval-controls />
+        </div>
+        <details class="mt-5 border-t border-gray-800 pt-3" (toggle)="$any($event.target).open && !service.approvalHistory() && service.readApprovalHistory()">
+          <summary class="min-h-11 cursor-pointer text-sm font-semibold">Recent completed approvals</summary>
+          @if (service.approvalHistoryLoading()) { <p role="status" class="text-sm text-gray-300">Loading completed approvals…</p> }
+          @if (service.approvalHistoryError()) {
+            <p role="alert" class="text-sm text-amber-200">{{ service.approvalHistoryError() }}</p>
+            <button type="button" class="min-h-11 text-sm text-cyan-200" (click)="service.readApprovalHistory()">Retry completed approvals</button>
+          }
+          @if (service.approvalHistory(); as history) {
+            @if (history.count === null) {
+              <p class="text-sm text-gray-400">Showing {{ history.rows.length }} completed approvals in the available preview.</p>
+            } @else if (history.count > history.rows.length) {
+              <p class="text-sm text-gray-400">Showing {{ history.rows.length }} of {{ history.count }} completed approvals.</p>
+            } @else if (!history.rows.length) {
+              <p class="text-sm text-gray-400">No completed approvals.</p>
+            }
+            @for (request of history.rows; track request.id) {
+              <article class="mt-2 min-w-0 break-words rounded-xl border border-gray-800 bg-gray-950 p-3 text-sm">
+                <p class="font-semibold">{{ request.requestType }} · {{ request.status }}</p>
+                <p class="text-gray-400">{{ request.requestedByName }} · {{ request.createdAt | date:'short' }}</p>
+              </article>
+            }
+          }
+        </details>
       </section>
 
       

@@ -50,3 +50,23 @@ Expose loading, failed/stale, empty and partial-page states. A partial page may 
 Acceptance includes the older-pending fixture, matching Office and Director action rules, identical-timestamp pagination without duplication, cross-organization isolation, exact count agreement, empty state, retry with prior data retained, and refresh after a successful decision. Compare end-to-end action readiness time, request count and bytes across repeated alternating runs during #161. Preserve the known snapshot as a compatibility path for older environments, with an explicit warning that its count is limited. A frontend rollback restores the old behavior and the add-only read endpoint can remain deployed.
 
 Raising global caps delays the error while increasing data transfer. Loading all rows in client-side pages delays initial hydration and gives no consistent cross-table view. Splitting the main service by size leaves the data loss unchanged. The first slice addresses a proven failure with one scoped read contract.
+
+
+## Implementation evidence for #162
+
+| Hourglass phase | Evidence and decision |
+|---|---|
+| 1. Establish baseline | Rechecked #178 and the subsequent branch tips on 2 December 2026 SAST. `dev` was `b9dcabf8`, `preview` was `ed038315`, and `main` was `d1f759f`. The workspace, approval policies and the original boundary fixtures were identical across these tips. |
+| 2. Inspect dependencies | #160 still gates the hosted v1 snapshot and recovery evidence. #161 still gates the hosted baseline and role-based measurements. Keep both compatible paths for those measurements and retain this implementation for independent review. |
+| 3. Diagnose | The #178 fixtures put an older pending approval behind 50 completed records and an asset behind the 1,000-row cap. Client filtering cannot recover either record. At the exact cap, array length alone cannot establish completeness. These are synthetic observations. |
+| 4. Design | Use invoker-rights v2 hydration for all 26 collections and a pending-approval RPC for later pages. Count and page use the same organization, role and request-type scope. Cursor order is `created_at DESC, id DESC`; the cursor retains PostgreSQL timestamp precision. Each capped collection reads one lookahead row to establish completeness. |
+| 5. Implement | Hydration publishes the first 20 pending rows and their full count with the workspace. Office and Director show count, loading, retry and partial states. Office loads recent completed history on demand. A successful decision refreshes the pending rows and count together. Account and workspace-scope changes discard old results. At the legacy row cap, the UI labels completeness as unverified and leaves the pending count unavailable. Existing RLS applies, including the Director-only decision policy and developer access to the Office view. Return-to-service approval requires asset-write access and complete source asset and work-order collections. |
+| 6. Verify | Reused the SQL boundary fixtures and added checks for scope, exact-cap completeness, cursor ties, decision refresh and anonymous denial. The responsive fixture exercises the older row at 360 px, retry, vertical cards and absence of a history request. The CI benchmark verifies that v2 startup stays within one RPC and compares its scoped count against a direct query. |
+| 7. Handover | Keep v2 behind the hosted rollout sequence below. The migration is additive and the v1 contract remains available for frontend rollback. Server-side asset search, full-scope asset safety lookups and authoritative aggregates for other capped features remain follow-up slices. |
+
+### Rollout sequence
+
+1. Complete the target, migration-ledger and recovery checks in #160 and verify the hosted v1 baseline.
+2. Capture #161 parity and repeated baseline measurements for Office, Director and Site on the approved target.
+3. After explicit approval, apply the v2 migration to the approved test target and repeat #161 against representative synthetic volumes. Compare median/p95 data-ready and action-ready time, transfer size, action parity and access isolation. Confirm the mobile review path before promoting.
+4. Roll back the frontend first if needed. The additional read functions and index can remain in place for the v1 frontend.

@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { OfficeAdminService } from './office-admin.service';
 import { AuthService } from './auth.service';
+import { ApprovalRequest } from '../models/app.models';
 import { OfficeAdminWorkspace } from '../models/office-admin.models';
 import { TEST_APP_PROVIDERS } from '../../test-providers';
 
@@ -15,16 +16,23 @@ function deferred<T>() {
 describe('Office workspace load recovery', () => {
   let service: OfficeAdminService;
   let loader: jasmine.Spy;
+  let rpc: jasmine.Spy;
   let auth: { session: ReturnType<typeof signal<any>>; role: ReturnType<typeof signal<any>>; isReady: ReturnType<typeof signal<boolean>> };
   let snapshot: OfficeAdminWorkspace;
-  const load = (scope: string | null) => (service as any).loadWorkspace(scope) as Promise<void>;
+  const load = (scope: string | null) => {
+    const currentScope = (service as any).currentWorkspaceScope;
+    if (jasmine.isSpy(currentScope)) currentScope.and.returnValue(scope);
+    else spyOn(service as any, 'currentWorkspaceScope').and.returnValue(scope);
+    return (service as any).loadWorkspace(scope) as Promise<void>;
+  };
 
   beforeEach(() => {
     auth = { session: signal(null), role: signal('office'), isReady: signal(true) };
     TestBed.configureTestingModule({ providers: [...TEST_APP_PROVIDERS, { provide: AuthService, useValue: auth }] });
     service = TestBed.inject(OfficeAdminService);
     TestBed.tick();
-    Object.defineProperty(service, 'supabase', { value: {} });
+    rpc = jasmine.createSpy('rpc');
+    Object.defineProperty(service, 'supabase', { value: { rpc } });
     snapshot = { ...(service as any).createDefaultWorkspace(), sites: [{ id: 'real-site', name: 'Live site', location: 'Yard', isActive: true }], assets: [], vendorAccounts: [], vendorInvoices: [] };
     loader = spyOn(service as any, 'loadFromSupabase').and.resolveTo(snapshot);
   });
@@ -63,7 +71,6 @@ describe('Office workspace load recovery', () => {
     expect(service.isHydrated()).toBeTrue();
     expect(service.error()).not.toBe('');
     loader.and.resolveTo({ ...snapshot, sites: [] });
-    spyOn(service as any, 'currentWorkspaceScope').and.returnValue('user-a');
     await service.retryWorkspaceLoad();
     expect(service.error()).toBe('');
     expect(service.sites()).toEqual([]);
@@ -166,4 +173,47 @@ describe('Office workspace load recovery', () => {
     expect(service.sites()).toEqual([]);
     expect(service.isHydrated()).toBeFalse();
   });
+  it('appends scoped pending rows and retains a failed page with an explicitly stale count', async () => {
+    const initial = { id: 'newer', status: 'pending' } as ApprovalRequest;
+    loader.and.resolveTo({
+      ...snapshot,
+      completeness: { assets: 'truncated', approval_requests: 'on-demand' },
+      approvalPage: { rows: [initial], count: 2, nextCursor: 'cursor' },
+    });
+    await load('user-a');
+    expect(service.pendingApprovalCount()).toBe(2);
+    expect(service.approvalHistory()).toBeNull();
+    expect(service.collectionCompleteness()['assets']).toBe('truncated');
+
+    rpc.and.resolveTo({ error: { code: '57014' } });
+    await service.readPendingApprovals(true);
+    expect(service.pendingApprovals()).toEqual([initial]);
+    expect(service.pendingApprovalCount()).toBe(2);
+    expect(service.approvalCountStale()).toBeTrue();
+
+    rpc.and.resolveTo({ data: { rows: [{ id: 'older', status: 'pending' }], count: 2, nextCursor: null } });
+    await service.readPendingApprovals(true);
+    expect(rpc).toHaveBeenCalledWith('workspace_pending_approvals_v1', { p_cursor: 'cursor', p_office_view: false });
+    expect(service.pendingApprovals().map(({ id }) => id)).toEqual(['newer', 'older']);
+    expect(service.hasMorePendingApprovals()).toBeFalse();
+    expect(service.approvalCountStale()).toBeFalse();
+  });
+
+  it('discards a pending page response from a previous account', async () => {
+    loader.and.resolveTo({
+      ...snapshot,
+      approvalPage: { rows: [{ id: 'first' }], count: 2, nextCursor: 'cursor' },
+    });
+    await load('user-a');
+    const page = deferred<unknown>();
+    rpc.and.returnValue(page.promise);
+    const loading = service.readPendingApprovals(true);
+    loader.and.resolveTo({ ...snapshot, approvalPage: { rows: [], count: 0, nextCursor: null } });
+    await load('user-b');
+    page.resolve({ data: { rows: [{ id: 'old-account' }], count: 2, nextCursor: null } });
+    await loading;
+    expect(service.pendingApprovals()).toEqual([]);
+    expect(service.pendingApprovalCount()).toBe(0);
+  });
+
 });
