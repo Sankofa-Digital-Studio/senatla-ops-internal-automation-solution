@@ -2,7 +2,7 @@ begin;
 
 create table private.uat_feedback_testers (
   profile_id uuid primary key references public.profiles (id) on delete cascade,
-  organization_id uuid not null references public.organizations (id),
+  organization_id uuid not null references public.organizations (id) on delete cascade,
   app_role public.app_role not null check (app_role in ('director', 'office'))
 );
 create index uat_feedback_testers_organization_idx on private.uat_feedback_testers (organization_id);
@@ -14,8 +14,8 @@ for select to authenticated using (profile_id = (select auth.uid()));
 
 create table public.uat_feedback_reports (
   id uuid primary key,
-  submitted_by uuid not null default auth.uid() references public.profiles (id),
-  organization_id uuid not null default private.current_organization_id() references public.organizations (id),
+  submitted_by uuid default auth.uid() references public.profiles (id) on delete set null,
+  organization_id uuid default private.current_organization_id() references public.organizations (id) on delete set null,
   app_role public.app_role not null default private.current_app_role(),
   schema_version smallint not null default 1,
   scenario_id text not null,
