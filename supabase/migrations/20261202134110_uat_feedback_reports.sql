@@ -1,5 +1,3 @@
-begin;
-
 create table private.uat_feedback_testers (
   profile_id uuid primary key references public.profiles (id) on delete cascade,
   organization_id uuid not null references public.organizations (id) on delete cascade,
@@ -150,5 +148,3 @@ $$;
 
 revoke all on function public.submit_uat_feedback(uuid, text, text, text, text, text, text, text, text) from public, anon;
 grant execute on function public.submit_uat_feedback(uuid, text, text, text, text, text, text, text, text) to authenticated;
-
-commit;
