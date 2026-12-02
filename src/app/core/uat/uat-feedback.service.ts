@@ -3,7 +3,7 @@ import { RUNTIME_CONFIG } from '../config/runtime-config';
 import { injectSupabaseClient } from '../gateways/supabase.client';
 import type { UatReceipt, UatReportInput } from './uat-feedback';
 
-const RECEIPT_COLUMNS = 'id, scenario_id, result, submitted_at';
+const RECEIPT_COLUMNS = 'id, scenario_id, result, submitted_at, build_sha';
 
 @Injectable({ providedIn: 'root' })
 export class UatFeedbackService {

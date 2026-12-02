@@ -34,6 +34,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/site-manager/site-manager.component').then((m) => m.SiteManagerComponent),
   },
   {
+    path: 'office-admin/review',
+    canActivate: [roleCanActivate(['director', 'office'])],
+    loadComponent: () => import('./pages/office-admin/office-admin-review.component').then((m) => m.OfficeAdminReviewComponent),
+  },
+  {
     path: 'office-admin',
     canMatch: [adminWorkspaceCanMatch()],
     canActivate: [adminWorkspaceCanActivate()],

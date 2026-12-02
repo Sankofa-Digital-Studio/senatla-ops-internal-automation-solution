@@ -20,6 +20,11 @@ const tester: AuthSession = {
 };
 
 describe('UAT feedback', () => {
+  afterEach(() => {
+    const key = 'senatla-uat-browser-v1:test-org:test-director';
+    localStorage.removeItem(key);
+    localStorage.removeItem(key + ':director-status');
+  });
   it('only enables eligible roles on the UAT web origin or native app after password setup', () => {
     const uat = 'https://senatla-ops-uat.vercel.app';
     expect(uatRoleFor(tester, uat, false)).toBe('director');
@@ -45,13 +50,21 @@ describe('UAT feedback', () => {
       ],
     });
     const fixture = TestBed.createComponent(UatFeedbackComponent);
-    const component = fixture.componentInstance;
+    let component = fixture.componentInstance;
     fixture.detectChanges();
     component.selectScenario('director-status');
     component.observation = 'as_expected';
     component.repeatability = 'once';
     component.device = 'Test browser';
     component.detail = 'The item correctly appeared as pending.';
+    component.saveDraft();
+    fixture.destroy();
+    const resumed = TestBed.createComponent(UatFeedbackComponent);
+    component = resumed.componentInstance;
+    resumed.detectChanges();
+    expect(component.selectedId()).toBe('director-status');
+    expect(component.detail).toBe('The item correctly appeared as pending.');
+    expect(feedback.submit).not.toHaveBeenCalled();
     component.review();
     expect(component.reportMetadata()?.result).toBe('pass');
     expect(feedback.submit).not.toHaveBeenCalled();
@@ -75,10 +88,16 @@ describe('UAT feedback', () => {
     expect(component.preview()).not.toBeNull();
     const firstAttempt = feedback.submit.calls.mostRecent().args;
     const receipt = { id: firstAttempt[0], scenario_id: 'director-status', result: 'fail' as const, submitted_at: '2026-12-02T12:00:00Z' };
+    resumed.destroy();
+    const restored = TestBed.createComponent(UatFeedbackComponent);
+    component = restored.componentInstance;
+    restored.detectChanges();
+    expect(component.attempted()).toBeTrue();
+    expect(component.preview()?.observed_outcome).toBe('misleading_status');
     feedback.submit.and.resolveTo(receipt);
     await component.submit();
     expect(feedback.submit.calls.mostRecent().args).toEqual(firstAttempt);
     expect(component.receipt()).toEqual(receipt);
-    expect(component.reports()).toEqual([receipt]);
+    expect(component.reports()).toEqual([{ ...receipt, build_sha: 'a'.repeat(40) }]);
   });
 });

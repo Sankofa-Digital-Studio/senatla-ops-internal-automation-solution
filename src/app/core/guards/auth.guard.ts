@@ -66,6 +66,7 @@ async function hasAdminWorkspaceAccess(requestedUrl: string) {
   if (auth.requiresPasswordChange()) return router.createUrlTree(['/login/recovery'], { queryParams: { forced: '1' } });
   if (!auth.canAccess()) return getLoginTree(router, ['office', 'director'], requestedUrl);
   if (auth.role() === 'office' || auth.isDeveloperDirector()) return true;
+  if (auth.role() === 'director') return router.createUrlTree(['/office-admin/review']);
   void auth.logout();
   return getLoginTree(router, 'office', requestedUrl);
 }
