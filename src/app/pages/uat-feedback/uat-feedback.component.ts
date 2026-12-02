@@ -10,6 +10,16 @@ import {
 } from '../../core/uat/uat-feedback';
 import { UatFeedbackService } from '../../core/uat/uat-feedback.service';
 
+interface BrowserDraft {
+  observation: UatObservation | '';
+  repeatability: UatReportInput['repeatability'] | '';
+  device: string;
+  detail: string;
+  evidence: string;
+  build: string;
+  pending?: { id: string; report: UatReportInput };
+}
+
 @Component({
   selector: 'app-uat-feedback',
   standalone: true,
@@ -23,7 +33,10 @@ export class UatFeedbackComponent implements OnInit {
   private readonly build = inject(RUNTIME_CONFIG).build?.commitSha?.trim() ?? '';
   private readonly heading = viewChild<ElementRef<HTMLElement>>('stepHeading');
   private requestId = '';
-  private readonly owner = this.auth.currentSession()?.userId;
+  private readonly session = this.auth.currentSession();
+  private readonly owner = this.session?.userId;
+  private readonly draftKey = this.session ? `senatla-uat-browser-v1:${this.session.organizationId}:${this.owner}` : '';
+  private caseBuild = this.build;
 
   readonly role = computed(() => {
     const session = this.auth.currentSession();
@@ -46,6 +59,8 @@ export class UatFeedbackComponent implements OnInit {
   readonly reports = signal<UatReceipt[]>([]);
   readonly loading = signal(true);
   readonly historyError = signal(false);
+  readonly draftError = signal(false);
+  readonly drafted = signal<ReadonlySet<string>>(new Set());
   readonly saving = signal(false);
   readonly attempted = signal(false);
   readonly error = signal('');
@@ -70,6 +85,9 @@ export class UatFeedbackComponent implements OnInit {
   evidence = '';
 
   ngOnInit() {
+    this.drafted.set(new Set(this.scenarios().filter(({ id }) => this.readDraft(id)).map(({ id }) => id)));
+    const activeId = this.readStorage(this.draftKey);
+    if (activeId && this.scenarios().some(({ id }) => id === activeId)) this.restoreScenario(activeId);
     void this.loadHistory();
   }
 
@@ -77,7 +95,11 @@ export class UatFeedbackComponent implements OnInit {
     this.loading.set(true);
     this.historyError.set(false);
     try {
-      this.reports.set(await this.feedback.recent());
+      const recent = await this.feedback.recent();
+      this.reports.update(current => {
+        const byId = new Map([...recent, ...current].map(item => [item.id, item]));
+        return [...byId.values()].sort((a, b) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at)).slice(0, 20);
+      });
     } catch {
       this.historyError.set(true);
     } finally {
@@ -87,14 +109,90 @@ export class UatFeedbackComponent implements OnInit {
 
   selectScenario(id: string) {
     if (this.selectedId() === id && !this.receipt()) return;
-    this.selectedId.set(id);
-    this.observation = '';
-    this.repeatability = '';
-    this.detail = '';
-    this.evidence = '';
-    this.error.set('');
     this.receipt.set(null);
+    this.restoreScenario(id);
+    this.writeStorage(this.draftKey, id);
     if (id) this.focusHeading();
+  }
+
+  saveDraft() {
+    const id = this.selectedId();
+    if (!id || !this.role()) return;
+    const draft: BrowserDraft = {
+      observation: this.observation,
+      repeatability: this.repeatability,
+      device: this.device,
+      detail: this.detail,
+      evidence: this.evidence,
+      build: this.caseBuild,
+    };
+    const report = this.preview();
+    if (this.attempted() && report) draft.pending = { id: this.requestId, report };
+    if (this.writeStorage(this.caseKey(id), JSON.stringify(draft))) this.drafted.update(items => new Set([...items, id]));
+  }
+
+  caseStatus(id: string): string {
+    if (this.drafted().has(id)) return 'Draft saved';
+    const report = this.reports().find(item => item.scenario_id === id && item.build_sha === this.build);
+    if (report) return this.resultLabels[report.result];
+    return this.loading() || this.historyError() ? 'Result unavailable' : 'Not tested';
+  }
+
+  private restoreScenario(id: string) {
+    const draft = this.readDraft(id);
+    this.selectedId.set(id);
+    this.observation = draft?.observation ?? '';
+    this.repeatability = draft?.repeatability ?? '';
+    this.device = draft?.device ?? this.device;
+    this.detail = draft?.detail ?? '';
+    this.evidence = draft?.evidence ?? '';
+    this.caseBuild = draft?.build ?? this.build;
+    this.requestId = draft?.pending?.id ?? '';
+    this.preview.set(draft?.pending?.report ?? null);
+    this.attempted.set(!!draft?.pending);
+    this.error.set('');
+  }
+
+  private caseKey(id: string) {
+    return id && this.draftKey ? `${this.draftKey}:${id}` : '';
+  }
+
+  private readDraft(id: string): BrowserDraft | null {
+    const raw = this.readStorage(this.caseKey(id));
+    if (!raw) return null;
+    try {
+      const draft = JSON.parse(raw) as BrowserDraft;
+      if (!draft || typeof draft.device !== 'string' || typeof draft.detail !== 'string'
+        || typeof draft.evidence !== 'string' || typeof draft.build !== 'string'
+        || (draft.observation && !Object.hasOwn(UAT_OBSERVATIONS, draft.observation))
+        || (draft.repeatability && !Object.hasOwn(UAT_REPEATABILITY, draft.repeatability))
+        || (draft.pending && (typeof draft.pending.id !== 'string' || draft.pending.report?.scenario_id !== id))) return null;
+      return draft;
+    } catch {
+      return null;
+    }
+  }
+
+  private readStorage(key: string): string | null {
+    if (!key) return null;
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      this.draftError.set(true);
+      return null;
+    }
+  }
+
+  private writeStorage(key: string, value: string): boolean {
+    if (!key) return false;
+    try {
+      if (value) localStorage.setItem(key, value);
+      else localStorage.removeItem(key);
+      return true;
+    } catch {
+      this.draftError.set(true);
+      return false;
+    }
   }
 
   review() {
@@ -122,8 +220,9 @@ export class UatFeedbackComponent implements OnInit {
       observed_detail: detail,
       repeatability,
       evidence_ref: evidence || null,
-      build_sha: /^[0-9a-f]{40}$/.test(this.build) ? this.build : null,
+      build_sha: /^[0-9a-f]{40}$/.test(this.caseBuild) ? this.caseBuild : null,
     });
+    this.saveDraft();
     this.focusHeading();
   }
 
@@ -139,11 +238,15 @@ export class UatFeedbackComponent implements OnInit {
     if (!report || this.saving() || !this.role()) return;
     this.saving.set(true);
     this.attempted.set(true);
+    this.saveDraft();
     this.error.set('');
     try {
       const receipt = await this.feedback.submit(this.requestId, report);
+      this.writeStorage(this.caseKey(report.scenario_id), '');
+      if (this.readStorage(this.draftKey) === report.scenario_id) this.writeStorage(this.draftKey, '');
+      this.drafted.update(items => new Set([...items].filter(id => id !== report.scenario_id)));
       this.receipt.set(receipt);
-      this.reports.update((reports) => [receipt, ...reports.filter(({ id }) => id !== receipt.id)].slice(0, 20));
+      this.reports.update((reports) => [{ ...receipt, build_sha: report.build_sha }, ...reports.filter(({ id }) => id !== receipt.id)].slice(0, 20));
       this.preview.set(null);
       this.attempted.set(false);
       this.focusHeading();

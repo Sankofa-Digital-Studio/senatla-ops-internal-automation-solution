@@ -17,6 +17,8 @@
     </div>
   </header>
 
+  <app-workspace-completeness [collections]="service.collectionCompleteness()" />
+
   <nav class="workspace-tabs" aria-label="Asset workspaces">
     <button type="button" [class.active]="activeWorkspace() === 'engineering'" (click)="switchWorkspace('engineering')">
       <span class="workspace-icon" aria-hidden="true">▰</span>
