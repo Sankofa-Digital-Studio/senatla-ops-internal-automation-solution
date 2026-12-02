@@ -1,6 +1,8 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, CanMatchFn, Route, Router, UrlSegment, UrlTree } from '@angular/router';
 import { AppRole } from '../models/app.models';
+import { UatFeedbackService } from '../uat/uat-feedback.service';
+import { currentUatRole } from '../uat/uat-feedback';
 import { AuthService } from '../services/auth.service';
 
 type RoleRequirement = AppRole | AppRole[] | undefined;
@@ -86,3 +88,15 @@ export function adminWorkspaceCanMatch(): CanMatchFn {
 export function adminWorkspaceCanActivate(): CanActivateFn {
   return async (_route, state) => await hasAdminWorkspaceAccess(state.url || '/office-admin');
 }
+
+export const uatFeedbackCanActivate: CanActivateFn = async (_route, state) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  const feedback = inject(UatFeedbackService);
+  await auth.ensureReady();
+  if (auth.requiresPasswordChange()) return router.createUrlTree(['/login/recovery'], { queryParams: { forced: '1' } });
+  const session = auth.currentSession();
+  if (!session) return getLoginTree(router, undefined, state.url);
+  const allowed = !!currentUatRole(session) && await feedback.canSubmit().catch(() => false);
+  return allowed || router.createUrlTree([session.role === 'director' ? '/director' : session.role === 'office' ? '/office-admin' : '/site-manager']);
+};
