@@ -71,6 +71,8 @@ export class AppComponent {
       items.push({ label: 'Director Command' });
     } else if (url === '/site-manager') {
       items.push({ label: 'Site Operations' });
+    } else if (url === '/office-admin/review') {
+      items.push({ label: 'Office Admin review' });
     } else if (url === '/office-admin') {
       items.push({ label: 'Office Administration' });
     } else if (url && url !== '/' && url !== this.workspaceLink().path) {

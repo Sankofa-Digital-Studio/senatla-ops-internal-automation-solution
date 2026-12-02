@@ -2,7 +2,12 @@
   <div class="mx-auto max-w-2xl space-y-5 px-4 py-6 sm:px-6">
     <header>
       <h1 class="text-2xl font-black text-slate-950">UAT feedback and reports</h1>
-      <p class="mt-2 text-sm text-slate-700">Try one check at a time. Use designated test records and avoid entering personal details or passwords.</p>
+      <p class="mt-2 text-sm text-slate-700">Choose a check and explore in this tab. Use designated test records and leave out personal details and passwords.</p>
+      @if (draftError()) {
+        <p class="mt-2 text-amber-800" role="status">This browser could not save draft answers. Keep this page open until your report is sent.</p>
+      } @else {
+        <p class="mt-2 text-sm text-slate-700">Draft answers stay in this browser. Return here from the signed-in menu to continue.</p>
+      }
     </header>
 
     @if (!preview() && !receipt()) {
@@ -11,7 +16,8 @@
         <div class="mt-3 grid gap-2">
           @for (scenario of scenarios(); track scenario.id) {
             <button type="button" class="choice" [attr.aria-pressed]="selectedId() === scenario.id" (click)="selectScenario(scenario.id)">
-              {{ scenario.title }}
+              <span class="block">{{ scenario.title }}</span>
+              <span class="block text-xs font-normal text-slate-700">{{ caseStatus(scenario.id) }}</span>
             </button>
           }
         </div>
@@ -20,33 +26,36 @@
       @if (selected(); as scenario) {
         <section class="panel" aria-labelledby="uat-answer">
           <h2 id="uat-answer" #stepHeading tabindex="-1" class="text-lg font-bold">{{ scenario.title }}</h2>
-          <p class="mt-2">{{ scenario.action }}</p>
-          <p class="mt-2 text-slate-700"><strong>Expected</strong> {{ scenario.expected }}</p>
-          <a class="inline-flex min-h-11 items-center font-semibold text-slate-800 underline" [routerLink]="scenario.id === 'director-office-access' ? '/office-admin' : workspace()">
-            {{ scenario.id === 'director-office-access' ? 'Open Office Admin for this check' : 'Open your workspace' }}
+          <ol class="mt-3 list-decimal space-y-1 pl-6">
+            @for (step of scenario.steps; track step) { <li>{{ step }}</li> }
+          </ol>
+          <p class="mt-3 text-slate-700"><strong>Pass when</strong> {{ scenario.expected }}</p>
+          <p class="mt-2 text-slate-700"><strong>Evidence to record</strong> {{ scenario.evidence }}</p>
+          <a class="inline-flex min-h-11 items-center font-semibold text-slate-800 underline" [routerLink]="scenario.id === 'director-office-access' ? '/office-admin/review' : workspace()">
+            {{ scenario.id === 'director-office-access' ? 'Open Office Admin review' : 'Open your workspace' }}
           </a>
           <form class="mt-4 grid gap-4 border-t border-slate-200 pt-4" (ngSubmit)="review()">
             <label class="field">What happened?
-              <select name="outcome" [(ngModel)]="observation" required>
+              <select name="outcome" [ngModel]="observation" (ngModelChange)="observation = $event; saveDraft()" required>
                 <option value="" disabled>Choose an answer</option>
                 @for (option of observations; track option[0]) { <option [value]="option[0]">{{ option[1] }}</option> }
               </select>
             </label>
             <label class="field">What did you see?
-              <textarea name="detail" [(ngModel)]="detail" rows="3" minlength="12" maxlength="500" required
+              <textarea name="detail" [ngModel]="detail" (ngModelChange)="detail = $event; saveDraft()" rows="3" minlength="12" maxlength="500" required
                 placeholder="Name the screen and describe what appeared. If you could not test, say what stopped you."></textarea>
             </label>
             <label class="field">Did it happen again?
-              <select name="repeatability" [(ngModel)]="repeatability" required>
+              <select name="repeatability" [ngModel]="repeatability" (ngModelChange)="repeatability = $event; saveDraft()" required>
                 <option value="" disabled>Choose an answer</option>
                 @for (option of repeats; track option[0]) { <option [value]="option[0]">{{ option[1] }}</option> }
               </select>
             </label>
             <label class="field">Device and browser or app version
-              <input name="device" [(ngModel)]="device" minlength="3" maxlength="80" placeholder="Example: iPhone 14, Safari" required>
+              <input name="device" [ngModel]="device" (ngModelChange)="device = $event; saveDraft()" minlength="3" maxlength="80" placeholder="Example: iPhone 14, Safari" required>
             </label>
             <label class="field">Test reference (optional)
-              <input name="evidence" [(ngModel)]="evidence" maxlength="60" placeholder="Example: UAT-ASSET-01">
+              <input name="evidence" [ngModel]="evidence" (ngModelChange)="evidence = $event; saveDraft()" maxlength="60" placeholder="Example: UAT-ASSET-01">
             </label>
             @if (error()) { <p role="alert" class="text-red-800">{{ error() }}</p> }
             <div><button type="submit" class="primary">Review report</button></div>

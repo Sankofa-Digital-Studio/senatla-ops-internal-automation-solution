@@ -10,20 +10,51 @@ interface UatScenario {
   id: string;
   type: ScenarioType;
   title: string;
-  action: string;
+  steps: readonly string[];
+  evidence: string;
   expected: string;
 }
 
 export const UAT_SCENARIOS: Record<UatRole, readonly UatScenario[]> = {
   director: [
-    { id: 'director-summary', type: 'positive', title: 'Open a summary and its detail', action: 'In Director, open a summary or decision queue. Pick one test item and open its detail.', expected: 'The detail opens and agrees with the summary.' },
-    { id: 'director-office-access', type: 'negative', title: 'Check an office-only screen', action: 'After testing Director, open Office Admin from the link below. This check may sign you out. Sign back in to record the result.', expected: 'The office workspace and its records stay hidden from your Director account.' },
-    { id: 'director-status', type: 'false_positive', title: 'Check for a misleading status', action: 'In Director, find a designated test item known to be pending, or a view with no results. Compare what you see with the known state.', expected: 'The interface shows the pending or empty state clearly.' },
+    {
+      id: 'director-summary', type: 'positive', title: 'Check a Director summary',
+      steps: ['Open the Director workspace.', 'Open one designated test item from a summary or the decision queue.', 'Compare its status and reference with the summary.'],
+      expected: 'The detail opens and its reference and status agree with the summary.',
+      evidence: 'Give the test reference and the status shown in both places.',
+    },
+    {
+      id: 'director-office-access', type: 'negative', title: 'Review Office Admin as Executive Director',
+      steps: ['Select Review Office Admin from the signed-in menu.', 'Open a site, asset or approval from the review list.', 'Check whether this review screen offers an edit, delete or save action.'],
+      expected: 'The review opens without signing you out. The test item is visible and management controls are absent from this review screen.',
+      evidence: 'Name the section, the test record or safe reference, and the actions you saw.',
+    },
+    {
+      id: 'director-status', type: 'false_positive', title: 'Check a pending or empty view',
+      steps: ['In Director, open a designated pending test item or a view known to contain no matches.', 'Read the status message and compare it with the supplied test state.'],
+      expected: 'A pending item stays pending. An empty view explains that there are no results.',
+      evidence: 'Record the known test state and the exact non-sensitive wording on screen.',
+    },
   ],
   office: [
-    { id: 'office-test-record', type: 'positive', title: 'Find and open a test record', action: 'In Office Admin, find a designated test record. Open it and compare it with the list.', expected: 'The detail opens and agrees with the list.' },
-    { id: 'office-no-match', type: 'negative', title: 'Search for a record that does not exist', action: 'In a searchable Office Admin list, look for a test reference you know is absent. Then clear the search.', expected: 'The list shows that there are no matches and restores results when cleared.' },
-    { id: 'office-status', type: 'false_positive', title: 'Check for a misleading success state', action: 'Open a designated incomplete or read-only test record. Check its status and available actions without saving any changes.', expected: 'The screen clearly shows the actual state and which actions are available.' },
+    {
+      id: 'office-test-record', type: 'positive', title: 'Find and open a test record',
+      steps: ['Open Office Admin.', 'Use the relevant list to find a designated test record.', 'Open its detail and compare the reference and status with the list.'],
+      expected: 'The detail opens and the reference and status agree with the list.',
+      evidence: 'Give the screen, test reference and the values you compared.',
+    },
+    {
+      id: 'office-no-match', type: 'negative', title: 'Search for a record that does not exist',
+      steps: ['Open a searchable list in Office Admin.', 'Search for a synthetic reference known to be absent.', 'Clear the search and check the list again.'],
+      expected: 'The list explains there are no matches and restores the previous results when cleared.',
+      evidence: 'Record the test search text, empty-state wording and what returned after clearing.',
+    },
+    {
+      id: 'office-status', type: 'false_positive', title: 'Check an incomplete or restricted test record',
+      steps: ['Open a designated incomplete or restricted test record.', 'Read its status and check the actions shown without saving any changes.'],
+      expected: 'The screen shows the actual state and offers only the actions available for that record.',
+      evidence: 'Give the expected state, visible wording and actions you saw.',
+    },
   ],
 };
 
@@ -63,6 +94,7 @@ export interface UatReceipt {
   scenario_id: string;
   result: UatResult;
   submitted_at: string;
+  build_sha?: string | null;
 }
 
 export function uatRoleFor(session: AuthSession | null, origin: string, native: boolean): UatRole | null {
