@@ -1,3 +1,5 @@
+import { PendingApprovalControlsComponent } from '../../components/pending-approval-controls.component';
+import { WorkspaceCompletenessComponent } from '../../components/workspace-completeness.component';
 import { ErpMetricListComponent } from '../../components/erp/erp-metric-list.component';
 import { CommonModule, DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -28,6 +30,7 @@ interface DirectorQueueItem {
   destination: DirectorViewTab;
   evidence: string[];
   report?: ExecutiveOperationalReport;
+  approval?: ApprovalRequest;
 }
 
 interface DirectorActionState {
@@ -43,7 +46,7 @@ interface DirectorActionState {
   templateUrl: './director.component.html',
   styleUrls: ['./director.component.scss'],
   standalone: true,
-  imports: [ErpMetricListComponent, CommonModule, FormsModule, DecimalPipe, DatePipe, RouterLink, AccessibleDialogDirective, MultiDomainDashboardComponent, WorkspaceActionStripComponent],
+  imports: [PendingApprovalControlsComponent, WorkspaceCompletenessComponent, ErpMetricListComponent, CommonModule, FormsModule, DecimalPipe, DatePipe, RouterLink, AccessibleDialogDirective, MultiDomainDashboardComponent, WorkspaceActionStripComponent],
 })
 export class DirectorComponent {
   readonly auth = inject(AuthService);
@@ -62,7 +65,7 @@ export class DirectorComponent {
   readonly pendingInvoices = computed(() => this.office.vendorInvoices().filter((invoice) => invoice.status === 'pending_director'));
   readonly pendingInvoiceAmount = computed(() => this.pendingInvoices().reduce((total, invoice) => total + invoice.total, 0));
   readonly periodInvoiceAmount = computed(() => this.office.vendorInvoices().filter((invoice) => this.inPeriod(invoice.invoiceDate)).reduce((total, invoice) => total + invoice.total, 0));
-  readonly pendingApprovals = computed(() => this.office.approvals().filter((request) => request.status === 'pending' && !['full_id_payroll_export', 'director_executive_report', 'vendor_invoice_approval'].includes(request.requestType)));
+  readonly pendingApprovals = this.office.pendingApprovals;
   readonly pendingExecutiveReports = computed(() => this.office.directorReports().filter((r) => r.status === 'pending_director'));
   readonly failedIntegrations = computed(() => this.office.integrationOutbox().filter((event) => event.status === 'failed'));
   readonly decisionQueueItems = computed<DirectorQueueItem[]>(() => [
@@ -73,12 +76,14 @@ export class DirectorComponent {
   ]);
   readonly decisionSummary = computed(() => {
     const items = this.decisionQueueItems();
+    const shownApprovals = this.pendingApprovals().length;
+    const approvals = this.office.pendingApprovalCount() ?? shownApprovals;
     return {
       reports: items.filter((item) => item.kind === 'report').length,
-      approvals: items.filter((item) => item.kind === 'approval').length,
+      approvals,
       invoices: items.filter((item) => item.kind === 'invoice').length,
       failedIntegrations: items.filter((item) => item.kind === 'integration').length,
-      total: items.length,
+      total: items.length - shownApprovals + approvals,
     };
   });
   readonly approvedExecutiveReports = computed(() => this.office.directorReports().filter((r) => r.status === 'approved'));
@@ -86,6 +91,25 @@ export class DirectorComponent {
   readonly directorNotes = signal<string>('');
   readonly feedback = signal<string>('');
   readonly reportActionState = signal<DirectorActionState>({ status: 'idle', action: null, reportId: null, message: '', auditAt: null });
+
+  readonly approvalDecisionBusy = signal(false);
+  readonly approvalDecisionFeedback = signal('');
+
+  async decideApproval(request: ApprovalRequest, action: DirectorAction) {
+    if (this.approvalDecisionBusy() || this.office.approvalCountStale() || !this.office.canReviewApproval(request)) return;
+    const userId = this.auth.currentSession()?.userId;
+    this.approvalDecisionBusy.set(true);
+    this.approvalDecisionFeedback.set('');
+    try {
+      if (action === 'approve') await this.office.approveRequest(request.id);
+      else await this.office.rejectRequest(request.id);
+      if (userId === this.auth.currentSession()?.userId) this.approvalDecisionFeedback.set(action === 'approve' ? 'Approval processed.' : 'Approval rejected.');
+    } catch (error) {
+      if (userId === this.auth.currentSession()?.userId) this.approvalDecisionFeedback.set(error instanceof Error ? error.message : 'Unable to process the approval.');
+    } finally {
+      this.approvalDecisionBusy.set(false);
+    }
+  }
 
   setTab(tab: DirectorViewTab) {
     this.activeTab.set(tab);
@@ -160,6 +184,7 @@ export class DirectorComponent {
       ...this.office.activity().map((item) => item.occurredAt),
       ...this.office.vendorInvoices().flatMap((item) => [item.createdAt, item.updatedAt]),
       ...this.office.approvals().flatMap((item) => [item.createdAt, item.reviewedAt]),
+      ...this.pendingApprovals().map((item) => item.createdAt),
       ...this.office.directorReports().flatMap((item) => [item.generatedAt, item.directorReviewedAt]),
       ...this.office.integrationOutbox().flatMap((item) => [item.createdAt, item.processedAt]),
     ]
@@ -217,6 +242,7 @@ export class DirectorComponent {
       createdAt: request.createdAt,
       destination: 'approvals',
       evidence: [`Type: ${request.requestType}`, `Requester: ${request.requestedByName}`],
+      approval: request,
     };
   }
 

@@ -1,3 +1,5 @@
+import { PendingApprovalControlsComponent } from '../../components/pending-approval-controls.component';
+import { WorkspaceCompletenessComponent } from '../../components/workspace-completeness.component';
 import { ErpMetricListComponent } from '../../components/erp/erp-metric-list.component';
 import { AdminOverviewComponent } from './sub-features/admin-overview/admin-overview.component';
 import { AdminUsersComponent } from './sub-features/admin-users/admin-users.component';
@@ -59,7 +61,7 @@ const COST_PERIOD_END_EXCLUSIVE = new Date(new Date().getFullYear(), new Date().
   templateUrl: './office-admin.component.html',
   styleUrls: ['./office-admin.component.scss'],
   standalone: true,
-  imports: [ErpMetricListComponent, CommonModule, FormsModule, DatePipe, DecimalPipe, RouterLink, UiButtonComponent, UiFeedbackComponent, UiTabNavComponent, AdminOverviewComponent, AdminUsersComponent, AdminWorkforceComponent, AdminTimesheetsComponent, AdminSitesComponent, AdminIssuesComponent, AdminVendorsComponent, AdminGovernanceComponent, MultiDomainDashboardComponent, WorkspaceActionStripComponent],
+  imports: [PendingApprovalControlsComponent, WorkspaceCompletenessComponent, ErpMetricListComponent, CommonModule, FormsModule, DatePipe, DecimalPipe, RouterLink, UiButtonComponent, UiFeedbackComponent, UiTabNavComponent, AdminOverviewComponent, AdminUsersComponent, AdminWorkforceComponent, AdminTimesheetsComponent, AdminSitesComponent, AdminIssuesComponent, AdminVendorsComponent, AdminGovernanceComponent, MultiDomainDashboardComponent, WorkspaceActionStripComponent],
 })
 export class OfficeAdminComponent {
   readonly service = inject(OfficeAdminService);

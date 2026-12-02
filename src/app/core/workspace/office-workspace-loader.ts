@@ -319,3 +319,59 @@ export async function loadOfficeWorkspaceRows(client: SupabaseClient): Promise<O
   }
   return data as OfficeWorkspaceRows;
 }
+
+export type CollectionCompleteness = 'complete' | 'truncated' | 'unknown' | 'on-demand';
+export type WorkspaceCompleteness = Record<string, CollectionCompleteness>;
+
+export interface PendingApprovalPage<T = unknown> {
+  rows: T[];
+  count: number;
+  nextCursor: string | null;
+}
+
+export const APPROVAL_HISTORY_LIMIT = 50;
+export const DIRECTOR_SEPARATE_APPROVAL_TYPES = ['full_id_payroll_export', 'director_executive_report', 'vendor_invoice_approval'];
+
+function pendingApprovalPage(data: PendingApprovalPage): PendingApprovalPage {
+  if (!data || !Array.isArray(data.rows) || !Number.isSafeInteger(data.count) || data.count < data.rows.length
+      || (data.nextCursor !== null && (typeof data.nextCursor !== 'string' || !data.rows.length))) {
+    throw new Error('Pending approvals response is incomplete.');
+  }
+  return data;
+}
+
+export async function loadPendingApprovalPage(client: SupabaseClient, cursor: string | null, officeView = false) {
+  const { data, error } = await client.rpc('workspace_pending_approvals_v1', { p_cursor: cursor, p_office_view: officeView });
+  if (error) throw error;
+  return pendingApprovalPage(data);
+}
+
+export async function loadOfficeWorkspace(client: SupabaseClient, expectsApprovalQueue: boolean, officeView = false): Promise<{
+  rows: OfficeWorkspaceRows;
+  completeness: WorkspaceCompleteness;
+  pendingApprovals: PendingApprovalPage | null;
+}> {
+  const { data, error } = await client.rpc('office_workspace_snapshot_v2', { p_office_view: officeView });
+  if (error?.code === 'PGRST202') {
+    const rows = await loadOfficeWorkspaceRows(client);
+    const completeness = Object.fromEntries(OFFICE_WORKSPACE_QUERIES.map(({ table, limit }) =>
+      [table, rows[table].length >= limit ? 'unknown' : 'complete'] as const,
+    ));
+    return { rows, completeness, pendingApprovals: null };
+  }
+  if (error) throw error;
+  if (!data || OFFICE_WORKSPACE_QUERIES.some(({ table }) =>
+    !Array.isArray(data.collections?.[table])
+    || !['complete', 'truncated', 'on-demand'].includes(data.completeness?.[table])
+    || (data.completeness[table] === 'on-demand' && table !== 'approval_requests'))) {
+    throw new Error('Workspace response is incomplete.');
+  }
+  if (expectsApprovalQueue !== (data.completeness.approval_requests === 'on-demand')) {
+    throw Object.assign(new Error('Workspace approval scope differs from the signed-in role.'), { code: '42501' });
+  }
+  return {
+    rows: data.collections,
+    completeness: data.completeness,
+    pendingApprovals: expectsApprovalQueue ? pendingApprovalPage(data.pendingApprovals) : null,
+  };
+}

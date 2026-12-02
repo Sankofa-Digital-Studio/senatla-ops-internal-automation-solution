@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { loadOfficeWorkspaceRows, OFFICE_WORKSPACE_QUERIES } from './office-workspace-loader';
+import { loadOfficeWorkspace, loadOfficeWorkspaceRows, OFFICE_WORKSPACE_QUERIES } from './office-workspace-loader';
 
 describe('office workspace request contract', () => {
   const rows = () => Object.fromEntries(OFFICE_WORKSPACE_QUERIES.map(({ table }) => [table, []]));
@@ -34,4 +34,26 @@ describe('office workspace request contract', () => {
     const rpc = jasmine.createSpy().and.resolveTo({ data: { profiles: [] }, error: null });
     await expectAsync(loadOfficeWorkspaceRows({ rpc } as unknown as SupabaseClient)).toBeRejectedWithError('Workspace response is incomplete.');
   });
+  it('hydrates collection completeness and the initial pending page in one snapshot', async () => {
+    const data = {
+      collections: rows(),
+      completeness: Object.fromEntries(OFFICE_WORKSPACE_QUERIES.map(({ table }) =>
+        [table, table === 'approval_requests' ? 'on-demand' : 'complete'])),
+      pendingApprovals: { rows: [{ id: 'first' }], count: 30, nextCursor: 'cursor' },
+    };
+    const rpc = jasmine.createSpy().and.resolveTo({ data, error: null });
+    const result = await loadOfficeWorkspace({ rpc } as unknown as SupabaseClient, true);
+    expect(result.pendingApprovals?.count).toBe(30);
+    expect(result.completeness['approval_requests']).toBe('on-demand');
+    expect(rpc).toHaveBeenCalledOnceWith('office_workspace_snapshot_v2', { p_office_view: false });
+  });
+
+  it('marks a legacy collection at its cap as unknown and leaves the pending total unavailable', async () => {
+    const legacy = { ...rows(), approval_requests: new Array(50).fill({}) };
+    const rpc = jasmine.createSpy().and.returnValues(Promise.resolve({ data: null, error: { code: 'PGRST202' } }), Promise.resolve({ data: legacy, error: null }));
+    const result = await loadOfficeWorkspace({ rpc } as unknown as SupabaseClient, true);
+    expect(result.completeness['approval_requests']).toBe('unknown');
+    expect(result.pendingApprovals).toBeNull();
+  });
+
 });

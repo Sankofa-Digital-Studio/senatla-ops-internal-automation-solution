@@ -1,4 +1,8 @@
-import { loadOfficeWorkspaceRows } from '../workspace/office-workspace-loader';
+import { Router } from '@angular/router';
+import {
+  APPROVAL_HISTORY_LIMIT, DIRECTOR_SEPARATE_APPROVAL_TYPES, OFFICE_WORKSPACE_QUERIES,
+  PendingApprovalPage, WorkspaceCompleteness, loadOfficeWorkspace, loadPendingApprovalPage,
+} from '../workspace/office-workspace-loader';
 import { evaluateAssetReadiness } from '../readiness/readiness-policy';
 import { VendorWorkspace, VendorAccountInput, VendorInvoiceInput, VendorAccountRow, VendorInvoiceRow, mapVendorAccount, mapVendorInvoice, vendorAccountPayload, vendorInvoicePayload } from '../vendors/vendor-workspace';
 import { decodeEmployeeRates, encodeEmployeeRates } from '../models/employee-rate-metadata';
@@ -245,6 +249,14 @@ type AssetFuelRow = { id: string; organization_id: string; asset_id: string; fue
 type AttendanceQueueRow = { id: string; organization_id: string; submitted_by: string; site_id: string; work_date: string; status: AttendanceQueueSubmission['status']; outcome: AttendanceQueueSubmission['outcome']; attempts: number; idempotency_key: string; last_error: string | null; diagnostic_context: Record<string, unknown> | null; created_at: string; processed_at: string | null };
 type OutboxRow = { id: string; organization_id: string; event_type: string; aggregate_type: string; aggregate_id: string; payload: Record<string, unknown>; status: IntegrationOutboxEvent['status']; idempotency_key: string; attempts: number; last_error: string | null; created_at: string; processed_at: string | null };
 
+const APPROVAL_COLUMNS = OFFICE_WORKSPACE_QUERIES.find(({ table }) => table === 'approval_requests')!.columns;
+
+type ApprovalHistory = { rows: ApprovalRequest[]; count: number | null };
+type LoadedOfficeWorkspace = OfficeAdminWorkspace & {
+  completeness: WorkspaceCompleteness;
+  approvalPage: PendingApprovalPage<ApprovalRequest> | null;
+};
+
 const LOCAL_STORAGE_KEY = 'senatla_office_workspace_v1';
 
 function encryptSensitiveWorkspaceData(plainText: string): string {
@@ -353,6 +365,17 @@ export class OfficeAdminService {
   readonly payrollPeriods = signal<PayrollPeriod[]>([]);
   readonly payrollExports = signal<PayrollExportRecord[]>([]);
   readonly approvals = signal<ApprovalRequest[]>([]);
+  private readonly collectionCompletenessState = signal<WorkspaceCompleteness>({});
+  private readonly approvalPage = signal<PendingApprovalPage<ApprovalRequest> | null>(null);
+  private readonly approvalHistoryState = signal<ApprovalHistory | null>(null);
+  private approvalReadSequence = 0;
+  private approvalRetryAppend = false;
+  private historyReadSequence = 0;
+  readonly approvalLoading = signal(false);
+  readonly approvalError = signal('');
+  readonly approvalHistoryLoading = signal(false);
+  readonly approvalHistoryError = signal('');
+  readonly collectionCompleteness = this.collectionCompletenessState.asReadonly();
   readonly savedViews = signal<SavedAdminView[]>([]);
   readonly organizations = signal<Organization[]>([]);
   readonly directorReports = signal<ExecutiveOperationalReport[]>([]);
@@ -378,7 +401,27 @@ export class OfficeAdminService {
       { label: 'Duplicate IDs', value: duplicateIds },
     ];
   });
-  readonly pendingApprovals = computed(() => this.approvals().filter((approval) => approval.status === 'pending'));
+  private readonly router = inject(Router);
+  private readonly developerOfficeApprovalView = computed(() => {
+    if (this.auth.role() !== 'director' || !this.auth.isDeveloperDirector()) return false;
+    const navigation = this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation();
+    return navigation?.finalUrl?.root.children['primary']?.segments[0]?.path === 'office-admin';
+  });
+  readonly pendingApprovals = computed(() => this.approvalPage()?.rows ?? this.approvals().filter((approval) =>
+    approval.status === 'pending'
+    && (this.auth.role() !== 'director' || this.developerOfficeApprovalView() || !DIRECTOR_SEPARATE_APPROVAL_TYPES.includes(approval.requestType)),
+  ));
+  readonly pendingApprovalCount = computed(() => this.approvalPage()?.count ?? (
+    this.isHydrated() && !this.supabase ? this.pendingApprovals().length : null
+  ));
+  readonly hasMorePendingApprovals = computed(() => !!this.approvalPage()?.nextCursor);
+  readonly approvalCountStale = computed(() => !!(this.approvalError() || this.error()));
+  readonly approvalHistory = computed(() => this.approvalHistoryState() ?? (
+    this.collectionCompleteness()['approval_requests'] === 'on-demand' ? null : {
+      rows: this.approvals().filter((request) => request.status !== 'pending'),
+      count: this.supabase ? null : this.approvals().filter((request) => request.status !== 'pending').length,
+    }
+  ));
   readonly pendingVendorInvoices = this.vendorWorkspace.pendingInvoices;
   readonly totalVendorOwing = this.vendorWorkspace.totalOwing;
   readonly anomalies = computed<AdminAnomaly[]>(() => {
@@ -513,6 +556,7 @@ export class OfficeAdminService {
     const session = this.auth.currentSession();
     if (!session) throw new Error('You must be signed in.');
 
+    const scope = this.currentWorkspaceScope();
     const request: ApprovalRequest = {
       id: this.createId(),
       organizationId: SENATLA_TRADING_ORGANIZATION_ID,
@@ -542,24 +586,35 @@ export class OfficeAdminService {
       if (error) throw error;
     }
 
+    if (scope !== this.currentWorkspaceScope()) return request;
     this.approvals.update((approvals) => [request, ...approvals]);
-    await this.persistLocalWorkspace();
-    await this.logActivity('approval_requested', 'approval_request', request.id, {
-      requestType,
-      payload,
-    });
+    try {
+      await this.persistLocalWorkspace();
+      await this.logActivity('approval_requested', 'approval_request', request.id, { requestType, payload });
+    } finally {
+      await this.refreshApprovalReads(scope);
+    }
     return request;
   }
 
   async approveRequest(requestId: string) {
     const session = this.auth.currentSession();
-    const request = this.approvals().find((entry) => entry.id === requestId);
+    const scope = this.currentWorkspaceScope();
+    const request = this.pendingApprovals().find((entry) => entry.id === requestId)
+      ?? this.approvals().find((entry) => entry.id === requestId);
     if (!session || !request) throw new Error('Approval request not found.');
     if (request.requestedBy === session.userId) {
       throw new Error('Maker-checker enforced: you cannot approve your own request.');
     }
     if (request.status !== 'pending') {
       throw new Error('Only pending requests can be approved.');
+    }
+
+    if (request.requestType === 'asset_return_to_service') {
+      if (this.supabase && !this.auth.isDeveloperDirector()) {
+        throw new Error('Return to service requires a Director with asset-write access.');
+      }
+      this.approvalReturnToServiceAsset(request);
     }
 
     const approved: ApprovalRequest = {
@@ -571,24 +626,35 @@ export class OfficeAdminService {
     };
 
     if (this.supabase) {
-      const { error } = await this.supabase.from('approval_requests').update({
+      const { data, error } = await this.supabase.from('approval_requests').update({
         status: approved.status,
         reviewed_by: approved.reviewedBy,
         reviewed_by_name: approved.reviewedByName,
         reviewed_at: approved.reviewedAt,
-      }).eq('id', requestId);
+      }).eq('id', requestId).eq('status', 'pending').select('id').maybeSingle();
       if (error) throw error;
+      if (!data) {
+        await this.refreshApprovalReads(scope);
+        throw new Error('This approval is no longer available to review.');
+      }
+      if (scope !== this.currentWorkspaceScope()) return;
     }
 
     this.approvals.update((approvals) => [approved, ...approvals.filter((entry) => entry.id !== requestId)]);
-    await this.persistLocalWorkspace();
-    await this.logActivity('approval_approved', 'approval_request', requestId, { requestType: request.requestType });
-    await this.executeApproval(approved);
+    try {
+      await this.persistLocalWorkspace();
+      await this.logActivity('approval_approved', 'approval_request', requestId, { requestType: request.requestType });
+      await this.executeApproval(approved);
+    } finally {
+      await this.refreshApprovalReads(scope);
+    }
   }
 
   async rejectRequest(requestId: string, notes?: string) {
     const session = this.auth.currentSession();
-    const request = this.approvals().find((entry) => entry.id === requestId);
+    const scope = this.currentWorkspaceScope();
+    const request = this.pendingApprovals().find((entry) => entry.id === requestId)
+      ?? this.approvals().find((entry) => entry.id === requestId);
     if (!session || !request) throw new Error('Approval request not found.');
     if (request.requestedBy === session.userId) {
       throw new Error('Maker-checker enforced: you cannot reject your own request.');
@@ -607,19 +673,28 @@ export class OfficeAdminService {
     };
 
     if (this.supabase) {
-      const { error } = await this.supabase.from('approval_requests').update({
+      const { data, error } = await this.supabase.from('approval_requests').update({
         status: rejected.status,
         reviewed_by: rejected.reviewedBy,
         reviewed_by_name: rejected.reviewedByName,
         reviewed_at: rejected.reviewedAt,
         notes: rejected.notes,
-      }).eq('id', requestId);
+      }).eq('id', requestId).eq('status', 'pending').select('id').maybeSingle();
       if (error) throw error;
+      if (!data) {
+        await this.refreshApprovalReads(scope);
+        throw new Error('This approval is no longer available to review.');
+      }
+      if (scope !== this.currentWorkspaceScope()) return;
     }
 
     this.approvals.update((approvals) => [rejected, ...approvals.filter((entry) => entry.id !== requestId)]);
-    await this.persistLocalWorkspace();
-    await this.logActivity('approval_rejected', 'approval_request', requestId, { requestType: request.requestType });
+    try {
+      await this.persistLocalWorkspace();
+      await this.logActivity('approval_rejected', 'approval_request', requestId, { requestType: request.requestType });
+    } finally {
+      await this.refreshApprovalReads(scope);
+    }
   }
 
   async saveCurrentView(name: string, filters: SavedAdminView['filters']) {
@@ -1612,11 +1687,107 @@ export class OfficeAdminService {
     } catch {}
   }
 
+  canReviewApproval(request: ApprovalRequest): boolean {
+    const session = this.auth.currentSession();
+    return !!session && session.userId !== request.requestedBy && request.status === 'pending'
+      && (this.supabase ? this.auth.role() === 'director' : this.isOfficeAdmin() || this.auth.role() === 'director');
+  }
+
+  canApproveApproval(request: ApprovalRequest): boolean {
+    return this.canReviewApproval(request) && (
+      request.requestType !== 'asset_return_to_service' || !this.supabase || this.auth.isDeveloperDirector()
+    );
+  }
+
+  retryPendingApprovals() {
+    return this.readPendingApprovals(this.approvalRetryAppend);
+  }
+
+  async readPendingApprovals(append = false): Promise<void> {
+    const client = this.supabase;
+    const scope = this.workspaceScope;
+    const current = this.approvalPage();
+    if (!client || !scope || !current || (append && (!current.nextCursor || this.approvalLoading() || this.isLoading()))) return;
+
+    const id = ++this.approvalReadSequence;
+    this.approvalLoading.set(true);
+    try {
+      const page = await loadPendingApprovalPage(client, append ? current.nextCursor : null, this.developerOfficeApprovalView());
+      if (id !== this.approvalReadSequence || scope !== this.currentWorkspaceScope()) return;
+      const mapped = (page.rows as ApprovalRequestRow[]).map((row) => this.mapApproval(row));
+      if (append && page.count !== current.count) {
+        await this.readPendingApprovals();
+        return;
+      }
+      const rows = append ? [...new Map([...current.rows, ...mapped].map((row) => [row.id, row])).values()] : mapped;
+      this.approvalPage.set({ ...page, rows });
+      this.approvalError.set('');
+    } catch (error) {
+      if (id !== this.approvalReadSequence || scope !== this.currentWorkspaceScope()) return;
+      if (this.isWorkspaceAccessError(error)) this.invalidateWorkspaceAccess();
+      else {
+        this.approvalRetryAppend = append;
+        this.approvalError.set('Pending approvals could not be refreshed. Showing the last loaded count and rows.');
+      }
+    } finally {
+      if (id === this.approvalReadSequence) this.approvalLoading.set(false);
+    }
+  }
+
+  async readApprovalHistory(): Promise<void> {
+    const client = this.supabase;
+    const scope = this.workspaceScope;
+    if (!client || !scope || this.approvalHistoryLoading()
+      || this.collectionCompleteness()['approval_requests'] !== 'on-demand') return;
+
+    const id = ++this.historyReadSequence;
+    this.approvalHistoryLoading.set(true);
+    this.approvalHistoryError.set('');
+    try {
+      const { data, count, error } = await client.from('approval_requests')
+        .select(APPROVAL_COLUMNS, { count: 'exact' })
+        .neq('status', 'pending')
+        .order('created_at', { ascending: false }).order('id', { ascending: false })
+        .limit(APPROVAL_HISTORY_LIMIT);
+      if (error) throw error;
+      if (id !== this.historyReadSequence || scope !== this.currentWorkspaceScope()) return;
+      this.approvalHistoryState.set({ rows: (data as unknown as ApprovalRequestRow[]).map((row) => this.mapApproval(row)), count });
+    } catch (error) {
+      if (id !== this.historyReadSequence || scope !== this.currentWorkspaceScope()) return;
+      if (this.isWorkspaceAccessError(error)) this.invalidateWorkspaceAccess();
+      else this.approvalHistoryError.set('Recent approval history could not be refreshed.');
+    } finally {
+      if (id === this.historyReadSequence) this.approvalHistoryLoading.set(false);
+    }
+  }
+
+  private invalidateWorkspaceAccess() {
+    ++this.loadSequence;
+    this.clearLoadedWorkspace();
+    this.loadingState.set(false);
+    this.errorState.set('Unable to load office workspace. Please retry.');
+  }
+
+  private isWorkspaceAccessError(error: unknown): boolean {
+    const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
+    return ['42501', 'PGRST301', 'PGRST302'].includes(code);
+  }
+
+  private refreshApprovalReads(scope: string | null) {
+    if (!scope || scope !== this.currentWorkspaceScope()) return Promise.resolve();
+    if (this.approvalHistoryState() || this.approvalHistoryLoading()) {
+      ++this.historyReadSequence;
+      this.approvalHistoryLoading.set(false);
+      void this.readApprovalHistory();
+    }
+    return this.readPendingApprovals();
+  }
+
   private currentWorkspaceScope(): string | null {
     const session = this.auth.session();
     const role = this.auth.role();
     if (!this.auth.isReady() || !session || !role || !['site', 'office', 'director'].includes(role)) return null;
-    return JSON.stringify([session.userId, session.organizationId, role, [...(session.permittedSiteIds || [])].sort(), session.mustChangePassword === true]);
+    return JSON.stringify([session.userId, session.organizationId, role, [...(session.permittedSiteIds || [])].sort(), session.mustChangePassword === true, this.developerOfficeApprovalView()]);
   }
 
   async retryWorkspaceLoad(): Promise<void> {
@@ -1625,6 +1796,15 @@ export class OfficeAdminService {
   }
 
   private clearLoadedWorkspace(): void {
+    ++this.approvalReadSequence;
+    ++this.historyReadSequence;
+    this.approvalPage.set(null);
+    this.approvalHistoryState.set(null);
+    this.collectionCompletenessState.set({});
+    this.approvalLoading.set(false);
+    this.approvalError.set('');
+    this.approvalHistoryLoading.set(false);
+    this.approvalHistoryError.set('');
     const empty: OfficeAdminWorkspace = {
       users: [], sites: [], groups: [], employees: [], employeeOnboarding: [], ppeIssues: [],
       financialTypes: [], issues: [], assets: [], assetCustodyEvents: [], assetComplianceRecords: [],
@@ -1642,29 +1822,36 @@ export class OfficeAdminService {
     const loadId = ++this.loadSequence;
     if (scope !== this.workspaceScope) this.clearLoadedWorkspace();
     this.workspaceScope = scope;
+    const approvalReadId = ++this.approvalReadSequence;
+    this.approvalLoading.set(false);
     this.errorState.set('');
     this.loadingState.set(!!scope);
     if (!scope) return;
 
     try {
-      const workspace = this.supabase ? await this.loadFromSupabase() : this.loadFromLocal();
-      if (loadId !== this.loadSequence) return;
-      this.applyWorkspace(workspace);
+      const remote = this.supabase ? await this.loadFromSupabase() : null;
+      if (loadId !== this.loadSequence || scope !== this.currentWorkspaceScope()) return;
+      this.applyWorkspace(remote ?? this.loadFromLocal());
+      this.collectionCompletenessState.set(remote?.completeness ?? {});
+      if (approvalReadId === this.approvalReadSequence) {
+        this.approvalPage.set(remote?.approvalPage ?? null);
+        this.approvalError.set('');
+      }
       this.hydratedState.set(true);
     } catch (error) {
-      if (loadId !== this.loadSequence) return;
+      if (loadId !== this.loadSequence || scope !== this.currentWorkspaceScope()) return;
       // A rejected refresh must never replace operational records with demo defaults.
       // Authorization failures also invalidate the previous snapshot.
-      const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : '';
-      if (['42501', 'PGRST301', 'PGRST302'].includes(code)) this.clearLoadedWorkspace();
+      if (this.isWorkspaceAccessError(error)) this.clearLoadedWorkspace();
       this.errorState.set('Unable to load office workspace. Please retry.');
     } finally {
       if (loadId === this.loadSequence) this.loadingState.set(false);
     }
   }
 
-  private async loadFromSupabase(): Promise<OfficeAdminWorkspace> {
-    const rows = await loadOfficeWorkspaceRows(this.supabase!);
+  private async loadFromSupabase(): Promise<LoadedOfficeWorkspace> {
+    const role = this.auth.role();
+    const { rows, completeness, pendingApprovals } = await loadOfficeWorkspace(this.supabase!, role === 'office' || role === 'director', this.developerOfficeApprovalView());
     const profileResult = { data: rows['profiles'] };
     const siteResult = { data: rows['sites'] };
     const groupResult = { data: rows['employee_groups'] };
@@ -1693,6 +1880,11 @@ export class OfficeAdminService {
     const issueEventResult = { data: rows['issue_events'] };
 
     return {
+      completeness,
+      approvalPage: pendingApprovals && {
+        ...pendingApprovals,
+        rows: (pendingApprovals.rows as ApprovalRequestRow[]).map((row) => this.mapApproval(row)),
+      },
       users: (profileResult.data as ProfileRow[]).map((row) => this.mapProfile(row)),
       sites: (siteResult.data as SiteRow[]).map((row) => this.mapSite(row)),
       groups: (groupResult.data as GroupRow[]).filter((row) => row.is_active).map((row) => ({ id: row.id, name: row.name })),
@@ -2391,6 +2583,19 @@ export class OfficeAdminService {
     return globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2, 11);
   }
 
+  private approvalReturnToServiceAsset(request: ApprovalRequest) {
+    const completeness = this.collectionCompleteness();
+    if (this.supabase && (completeness['assets'] !== 'complete' || completeness['asset_work_orders'] !== 'complete')) {
+      throw new Error('Asset or work order records are incomplete. Return to service cannot be verified.');
+    }
+    const asset = this.assets().find((entry) => entry.id === request.payload['assetId']);
+    if (!asset) throw new Error('Return-to-service request asset is invalid.');
+    const blockers = this.assetWorkOrders().some((order) => order.assetId === asset.id
+      && !['completed', 'cancelled'].includes(order.status) && ['high', 'critical'].includes(order.priority));
+    if (blockers) throw new Error('High or critical work orders must be completed before return to service.');
+    return asset;
+  }
+
   private async executeApproval(request: ApprovalRequest) {
     if (request.requestType === 'user_suspension') {
       const userId = typeof request.payload['userId'] === 'string' ? request.payload['userId'] : '';
@@ -2439,11 +2644,7 @@ export class OfficeAdminService {
       return;
     }
     if (request.requestType === 'asset_return_to_service') {
-      const assetId = typeof request.payload['assetId'] === 'string' ? request.payload['assetId'] : '';
-      const asset = this.assets().find((entry) => entry.id === assetId);
-      if (!asset) throw new Error('Return-to-service request asset is invalid.');
-      const blockers = this.assetWorkOrders().filter((order) => order.assetId === assetId && !['completed', 'cancelled'].includes(order.status) && ['high', 'critical'].includes(order.priority));
-      if (blockers.length) throw new Error('High or critical work orders must be completed before return to service.');
+      const asset = this.approvalReturnToServiceAsset(request);
       await this.saveAsset({ ...asset, status: 'Active', lifecycleState: 'active', retiredAt: null });
       await this.markApprovalExecuted(request.id);
       return;
