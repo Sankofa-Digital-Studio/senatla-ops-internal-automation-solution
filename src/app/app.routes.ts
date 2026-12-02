@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { adminWorkspaceCanActivate, adminWorkspaceCanMatch, roleCanActivate, roleCanMatch } from './core/guards/auth.guard';
+import { adminWorkspaceCanActivate, adminWorkspaceCanMatch, roleCanActivate, roleCanMatch, uatFeedbackCanActivate } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   {
@@ -62,6 +62,11 @@ export const routes: Routes = [
     canMatch: [roleCanMatch(['office', 'director'], 'director')],
     canActivate: [roleCanActivate(['office', 'director'], 'director')],
     loadComponent: () => import('./pages/dashboards/multi-domain-dashboard.component').then((m) => m.MultiDomainDashboardComponent),
+  },
+  {
+    path: 'uat-feedback',
+    canActivate: [uatFeedbackCanActivate],
+    loadComponent: () => import('./pages/uat-feedback/uat-feedback.component').then((m) => m.UatFeedbackComponent),
   },
   {
     path: 'profile-settings',

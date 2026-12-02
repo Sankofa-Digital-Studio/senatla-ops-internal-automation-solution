@@ -1,0 +1,33 @@
+.panel {
+  @apply rounded-xl border border-slate-200 bg-white p-4 text-sm leading-relaxed text-slate-900 sm:p-5;
+}
+
+.field {
+  @apply grid gap-1 font-semibold;
+}
+
+.field :is(input, select, textarea) {
+  @apply min-h-11 w-full min-w-0 rounded-lg border border-slate-400 bg-white px-3 py-2 font-normal text-slate-900;
+}
+
+.choice,
+.primary {
+  @apply min-h-11 rounded-lg px-4 py-2 text-left font-semibold;
+}
+
+.choice {
+  @apply border border-slate-400 bg-white text-slate-900 hover:bg-slate-50;
+}
+
+.choice[aria-pressed='true'] {
+  @apply border-lime-700 bg-lime-100;
+}
+
+.primary {
+  @apply bg-slate-950 text-white hover:bg-slate-800 disabled:opacity-60;
+}
+
+:is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid #3f6212;
+  outline-offset: 3px;
+}
