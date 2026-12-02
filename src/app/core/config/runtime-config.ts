@@ -9,6 +9,7 @@ export interface RuntimeConfig {
     supabaseUrl: string;
     supabaseAnonKey: string;
   };
+  build?: { commitSha?: string };
   seo?: { canonicalOrigin: string };
   analytics?: { measurementId: string };
 }
@@ -38,6 +39,7 @@ export async function loadRuntimeConfig(): Promise<RuntimeConfig> {
     const parsed = (await response.json()) as Partial<RuntimeConfig>;
     const config: RuntimeConfig = {
       api: { ...DEFAULT_RUNTIME_CONFIG.api, ...parsed.api },
+      build: parsed.build,
       seo: parsed.seo?.canonicalOrigin ? { canonicalOrigin: parsed.seo.canonicalOrigin } : DEFAULT_RUNTIME_CONFIG.seo,
       analytics: { measurementId: parsed.analytics?.measurementId || '' },
     };
