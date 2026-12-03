@@ -94,6 +94,10 @@ export class AuthService {
     await this.authGateway.updatePassword(nextPassword, usernameHint);
   }
 
+  async saveRecoveryPin(pin: string): Promise<boolean> {
+    return (await this.authGateway.saveRecoveryPin?.(pin)) ?? false;
+  }
+
   async updateDisplayName(displayName: string) {
     const normalized = displayName.trim();
     if (normalized.length < 2 || normalized.length > 80) {
