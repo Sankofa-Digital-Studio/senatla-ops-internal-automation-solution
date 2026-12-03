@@ -86,6 +86,15 @@ export class AuthService {
     return session;
   }
 
+  async refreshSiteAssignments(): Promise<void> {
+    const session = this.currentSession();
+    if (session?.role !== 'site') return;
+    const refreshed = await this.authGateway.loadSession();
+    if (refreshed?.userId !== session.userId || refreshed.organizationId !== session.organizationId
+        || refreshed.role !== 'site' || this.currentSession() !== session) return;
+    this.sessionState.set({ ...session, permittedSiteIds: refreshed.permittedSiteIds });
+  }
+
   async requestPasswordReset(email: string, redirectTo?: string): Promise<PasswordResetRequestResult> {
     return await this.authGateway.requestPasswordReset(requireAllowedAccessEmail(email), redirectTo);
   }
