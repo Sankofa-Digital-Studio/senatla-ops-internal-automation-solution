@@ -1,3 +1,4 @@
+import { WorkforceImportComponent } from './workforce-import.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -11,7 +12,7 @@ import { DASHBOARD_SCOPE_OPTIONS, DashboardScopeId } from '../../../../core/mode
 @Component({
   selector: 'app-admin-workforce',
   standalone: true,
-  imports: [CommonModule, FormsModule, ErpStatusBadgeComponent, ErpWorkflowStepperComponent, ErpModalComponent],
+  imports: [CommonModule, FormsModule, ErpStatusBadgeComponent, ErpWorkflowStepperComponent, ErpModalComponent, WorkforceImportComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './admin-workforce.component.html',
 })
@@ -25,6 +26,8 @@ export class AdminWorkforceComponent {
   readonly selectedEmployeeId = signal<string | null>(null);
   readonly busy = signal<boolean>(false);
   readonly feedback = signal<string>('');
+
+  readonly showImport = signal(false);
 
   // Add Employee Wizard Modal State
   readonly isAddModalOpen = signal<boolean>(false);
