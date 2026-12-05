@@ -123,57 +123,40 @@ export class LoginComponent implements OnInit, OnDestroy {
     setTimeout(() => this.pastingDisabledNotice.set(false), 3500);
   }
 
-  async onPinChange(val: string) {
-    const trimmed = val ? val.trim() : '';
-    if (!/^[0-9]{4,5}$/.test(trimmed)) {
-      this.pinChecked.set(false);
-      this.pinAvailable.set(null);
-      this.pinMessage.set('');
-      return;
-    }
+  private pinCheckSequence = 0;
+
+  async onPinChange(value: string) {
+    const sequence = ++this.pinCheckSequence;
+    const pin = value.trim();
+    this.pinChecked.set(false);
+    this.pinChecking.set(false);
+    this.pinAvailable.set(null);
+    this.pinMessage.set('');
+    if (!/^[0-9]{4,5}$/.test(pin)) return;
 
     this.pinChecking.set(true);
+    let available: boolean | null = null;
     try {
-      if (typeof fetch !== 'undefined') {
-        const sessionToken = (this.auth.currentSession?.() as any)?.accessToken || '';
-        const res = await fetch('/api/auth/recovery-pin?action=check-availability', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
-          },
-          body: JSON.stringify({ pin: trimmed, email: this.recoveryUsernameHint || this.username }),
-        });
-        const data = await res.json().catch(() => ({}));
-        this.pinChecked.set(true);
-        if (res.ok) {
-          if (data.available !== false) {
-            this.pinAvailable.set(true);
-            this.pinMessage.set(data.message || 'PIN is new and available.');
-          } else {
-            this.pinAvailable.set(false);
-            this.pinMessage.set(data.message || 'This PIN was used in the last 30 days. Please choose a different PIN.');
-          }
-        } else if (res.status === 404) {
-          // In isolated test/offline harness where serverless API is not mounted
-          this.pinAvailable.set(true);
-          this.pinMessage.set('PIN is new and available.');
-        } else {
-          this.pinAvailable.set(false);
-          this.pinMessage.set(data.message || 'Unable to verify PIN availability.');
-        }
-      } else {
-        this.pinChecked.set(true);
-        this.pinAvailable.set(true);
-        this.pinMessage.set('PIN is new and available.');
+      const response = await fetch('/api/auth/recovery-pin?action=check-availability', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin, email: this.recoveryUsernameHint || this.username }),
+        signal: AbortSignal.timeout(3000),
+      });
+      if (response.ok) {
+        const result = await response.json() as { available?: boolean };
+        if (typeof result.available === 'boolean') available = result.available;
       }
     } catch {
-      this.pinChecked.set(true);
-      this.pinAvailable.set(true);
-      this.pinMessage.set('PIN is new and available.');
-    } finally {
-      this.pinChecking.set(false);
+      // PIN checks are optional during password setup.
     }
+    if (sequence !== this.pinCheckSequence) return;
+    this.pinChecking.set(false);
+    this.pinChecked.set(true);
+    this.pinAvailable.set(available);
+    this.pinMessage.set(available === true ? 'PIN is new and available.' : available === false
+      ? 'This PIN was used recently. Choose another PIN or continue without one.'
+      : 'The PIN service is unavailable. You can still save your new password.');
   }
 
   onPasswordChange(val: string) {
@@ -405,39 +388,18 @@ export class LoginComponent implements OnInit, OnDestroy {
       return;
     }
 
-    // Validate 4-5 digit recovery PIN
     const pin = this.recoveryPin.trim();
-    if (!/^[0-9]{4,5}$/.test(pin)) {
-      this.errorMsg = 'Please enter a 4 or 5 digit recovery PIN.';
-      return;
-    }
+    const savePin = /^[0-9]{4,5}$/.test(pin) && this.pinAvailable() !== false;
+    const nextPassword = this.recoveryPassword;
+    const email = this.recoveryUsernameHint || this.username;
 
     this.errorMsg = '';
     this.recoveryMsg = '';
     this.isRecoveringPassword = true;
 
     try {
-      // 1. Call API endpoint to store recovery PIN
-      if (typeof fetch !== 'undefined') {
-        const sessionToken = (this.auth.currentSession?.() as any)?.accessToken || '';
-        if (sessionToken) {
-          const pinRes = await fetch('/api/auth/recovery-pin?action=set-pin', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${sessionToken}`,
-            },
-            body: JSON.stringify({ pin }),
-          });
-          if (!pinRes.ok) {
-            const errData = await pinRes.json().catch(() => ({}));
-            throw new Error(errData.error || 'Failed to register recovery PIN.');
-          }
-        }
-      }
-
-      // 2. Update password
-      await this.auth.updatePassword(this.recoveryPassword, this.recoveryUsernameHint || this.username);
+      await this.auth.updatePassword(nextPassword, email);
+      const pinSaved = savePin && await this.auth.saveRecoveryPin(pin).catch(() => false);
       this.recoveryPassword = '';
       this.confirmRecoveryPassword = '';
       this.recoveryPin = '';
@@ -447,7 +409,7 @@ export class LoginComponent implements OnInit, OnDestroy {
         try {
           const cred = new (window as any).PasswordCredential({
             id: this.recoveryUsernameHint || this.username,
-            password: this.recoveryPassword,
+            password: nextPassword,
             name: this.recoveryUsernameHint || this.username,
           });
           await navigator.credentials?.store?.(cred);
@@ -455,7 +417,9 @@ export class LoginComponent implements OnInit, OnDestroy {
           // Handled by browser native password prompt
         }
       }
-      this.recoveryMsg = 'Password updated. Sign in with the new password.';
+      this.recoveryMsg = pin && !pinSaved
+        ? 'Password updated. The recovery PIN was skipped. Sign in with your new password.'
+        : 'Password updated. Sign in with the new password.';
       this.recoveryMode = false;
       await this.auth.logout();
     } catch (error) {
