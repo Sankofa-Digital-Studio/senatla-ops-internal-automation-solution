@@ -13,13 +13,17 @@
           <h2 class="text-sm font-bold uppercase tracking-wider text-gray-400">Workforce Directory</h2>
           <p class="mt-0.5 text-xs text-gray-500">{{ filteredEmployees().length }} personnel listed</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
             (click)="showRateSettings.set(!showRateSettings())"
             class="inline-flex items-center gap-1.5 rounded-lg border border-yellow-500/40 bg-yellow-950/20 hover:bg-yellow-900/40 px-3 py-2 text-xs font-bold text-yellow-300 transition-colors cursor-pointer"
           >
             <span>⚙</span> {{ showRateSettings() ? 'Hide Baseline Rates' : 'Designation Rates' }}
+          </button>
+          <button type="button" (click)="showImport.set(!showImport())" [attr.aria-expanded]="showImport()"
+            class="rounded-lg border border-gray-700 px-3 py-2 text-xs font-bold text-gray-200">
+            {{ showImport() ? 'Close import' : 'Import workbooks' }}
           </button>
           <button
             type="button"
@@ -30,6 +34,10 @@
           </button>
         </div>
       </div>
+
+      @if (showImport()) {
+        <app-workforce-import></app-workforce-import>
+      }
 
       <!-- Designation Baseline Rates Panel -->
       @if (showRateSettings()) {

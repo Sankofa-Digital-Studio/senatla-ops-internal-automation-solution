@@ -65,30 +65,40 @@ export class SupabaseAuthGateway implements AuthGateway {
   }
 
   async updatePassword(nextPassword: string): Promise<void> {
+    const current = await this.supabase.auth.getUser();
+    if (current.error || !current.data.user) {
+      throw new Error('Sign in again to change your password.');
+    }
+
+    const forcedSetup = current.data.user.app_metadata?.['must_change_password'] === true;
+    if (forcedSetup) {
+      const { error } = await this.supabase.rpc('complete_own_password_setup', { step: 'prepare' });
+      if (error) throw new Error('Password setup could not start. Try again.');
+    }
+
     const { error } = await this.supabase.auth.updateUser({ password: nextPassword });
-    if (error) {
-      throw error;
-    }
+    if (error) throw error;
+    if (!forcedSetup) return;
 
-    const { data: sessionData, error: sessionError } = await this.supabase.auth.getSession();
-    const accessToken = sessionData.session?.access_token;
-    if (sessionError || !accessToken) {
-      throw new Error('Password changed, but the authenticated session could not be verified. Sign in again to continue.');
+    const completion = await this.supabase.rpc('complete_own_password_setup', { step: 'finish' });
+    if (completion.error) {
+      throw new Error('Your password changed. Sign in with the new password to finish account setup.');
     }
-
-    const response = await fetch('/api/auth/password-change-complete', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (!response.ok) {
-      const payload = await response.json().catch(() => ({})) as { error?: string };
-      throw new Error(payload.error || 'Password changed, but account activation could not be completed.');
-    }
-
     const { error: refreshError } = await this.supabase.auth.refreshSession();
-    if (refreshError) {
-      throw new Error('Password changed. Sign in again to refresh account access.');
-    }
+    if (refreshError) throw new Error('Password changed. Sign in again to refresh account access.');
+  }
+
+  async saveRecoveryPin(pin: string): Promise<boolean> {
+    const { data, error } = await this.supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (error || !token) return false;
+    const response = await fetch('/api/auth/recovery-pin?action=set-pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ pin }),
+      signal: AbortSignal.timeout(3000),
+    });
+    return response.ok;
   }
 
   async updateDisplayName(displayName: string): Promise<void> {

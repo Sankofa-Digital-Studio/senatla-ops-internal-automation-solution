@@ -90,7 +90,13 @@ describe('LoginComponent', () => {
     component.confirmRecoveryPassword = 'NewAliasPassword_2026!';
     component.recoveryPin = '58291';
     component.onPasswordChange(component.recoveryPassword);
+    spyOn(window, 'fetch').and.resolveTo(new Response('{}', { status: 500 }));
+    spyOn(component.auth, 'saveRecoveryPin').and.rejectWith(new Error('PIN unavailable'));
+    await component.onPinChange(component.recoveryPin);
+    expect(component.pinAvailable()).toBeNull();
+    expect(component.pinMessage()).toContain('still save your new password');
     await component.handlePasswordUpdate();
+    expect(component.auth.saveRecoveryPin).toHaveBeenCalledWith('58291');
 
     expect(component.errorMsg).toBe('');
     expect(component.recoveryMsg).toContain('Password updated');
@@ -148,6 +154,7 @@ describe('LoginComponent', () => {
     fix.detectChanges();
 
     expect(comp.pinChecked()).toBeFalse();
+    spyOn(window, 'fetch').and.resolveTo(new Response(JSON.stringify({ available: true })));
 
     await comp.onPinChange('4829');
     fix.detectChanges();
@@ -172,7 +179,7 @@ describe('LoginComponent', () => {
     const paragraphs = page.querySelectorAll('.recovery-instructions p');
     expect(paragraphs.length).toBeGreaterThanOrEqual(2);
     expect(paragraphs[0].textContent).toContain('temporary password must be replaced');
-    expect(paragraphs[1].textContent).toContain('save your personal recovery PIN');
+    expect(paragraphs[1].textContent).toContain('You can also set a recovery PIN');
     await router.navigateByUrl('/login');
   });
 
