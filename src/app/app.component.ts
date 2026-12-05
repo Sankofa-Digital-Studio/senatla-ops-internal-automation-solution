@@ -115,11 +115,12 @@ export class AppComponent {
 
     effect(() => {
       const session = this.auth.currentSession();
-      if (!session) {
-        this.guidedSessionKey = null;
+      if (!session || session.mustChangePassword || this.isPublicRoute()) {
+        this.showTour.set(false);
+        if (!session || session.mustChangePassword) this.guidedSessionKey = null;
         return;
       }
-      if (!session || session.role !== 'director' || !this.onboarding.shouldAutoOpen(session.userId, session.role)) return;
+      if (session.role !== 'director' || !this.onboarding.shouldAutoOpen(session.userId, session.role)) return;
       const key = `${session.userId}:${session.issuedAt}`;
       if (this.guidedSessionKey === key) return;
       this.guidedSessionKey = key;
@@ -164,7 +165,7 @@ export class AppComponent {
 
   async replayTour() {
     const session = this.auth.currentSession();
-    if (!session) return;
+    if (!session || session.mustChangePassword || this.isPublicRoute()) return;
     this.onboarding.reset(session.userId, session.role);
     this.closeHelp();
     this.tourStep.set(0);
@@ -190,7 +191,7 @@ export class AppComponent {
 
   private async navigateTourTarget() {
     const feature = this.currentTourFeature();
-    if (!feature) return;
+    if (!feature || this.auth.requiresPasswordChange() || this.isPublicRoute()) return;
     if (this.router.url.split('?')[0] !== feature.route || feature.query) {
       await this.router.navigate([feature.route || '/director'], { queryParams: feature.query || {} });
     }
