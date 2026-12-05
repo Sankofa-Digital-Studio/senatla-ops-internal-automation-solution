@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
-import { loadLegacyOfficeWorkspaceRows, loadOfficeWorkspaceRows } from '../../src/app/core/workspace/office-workspace-loader';
+import { DIRECTOR_SEPARATE_APPROVAL_TYPES, loadLegacyOfficeWorkspaceRows, loadOfficeWorkspace, loadOfficeWorkspaceRows } from '../../src/app/core/workspace/office-workspace-loader';
 import { RESPONSIVE_TEST_ACCOUNTS, RESPONSIVE_TEST_PASSWORD } from './accounts';
 
 function canonical(value: unknown): unknown {
@@ -48,7 +48,26 @@ export async function verifyWorkspaceSnapshot(url: string, anonKey: string) {
     if (before.requests !== 26 || after.requests !== 1) throw new Error('Workspace request budget regression: ' + JSON.stringify({ before, after }));
     const comparable = (collections: Record<string, unknown[]>) => canonical(Object.fromEntries(Object.entries(collections).map(([table, items]) => [table, items.map(canonical).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))])));
     if (JSON.stringify(comparable(legacy)) !== JSON.stringify(comparable(snapshot))) throw new Error('Snapshot data differs from legacy reads for ' + role);
-    measurements.push({ role, before, after, equivalent: true });
+    requests = 0; bytes = 0;
+    start = performance.now();
+    const current = await loadOfficeWorkspace(client, role !== 'site');
+    const v2 = { requests, responseBytes: bytes, dataReadyMs: Math.round(performance.now() - start) };
+    if (v2.requests !== 1) throw new Error('Workspace v2 request budget regression for ' + role);
+    const scopedCollections = (collections: Record<string, unknown[]>) => Object.fromEntries(
+      Object.entries(collections).filter(([table]) => role === 'site' || table !== 'approval_requests'),
+    );
+    if (JSON.stringify(comparable(scopedCollections(current.rows))) !== JSON.stringify(comparable(scopedCollections(snapshot)))) {
+      throw new Error('Workspace v2 changed the baseline collections for ' + role);
+    }
+    if (role !== 'site') {
+      let pending = client.from('approval_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+      if (role === 'director') pending = pending.not('request_type', 'in', '(' + DIRECTOR_SEPARATE_APPROVAL_TYPES.join(',') + ')');
+      const { count, error } = await pending;
+      if (error || count !== current.pendingApprovals?.count || current.rows['approval_requests'].length) {
+        throw new Error('Workspace v2 approval scope differs from the direct count for ' + role);
+      }
+    }
+    measurements.push({ role, before, after, equivalent: true, v2 });
     await client.auth.signOut();
   }
   await mkdir('output/playwright', { recursive: true });

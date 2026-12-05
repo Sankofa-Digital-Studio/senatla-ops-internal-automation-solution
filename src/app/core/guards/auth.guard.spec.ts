@@ -142,7 +142,7 @@ describe('roleCanActivate', () => {
     );
   });
 
-  it('blocks an ordinary Director from the elevated administration workspace', async () => {
+  it('routes an ordinary Director to Office Admin review and keeps the session', async () => {
     const auth = TestBed.inject(AuthService);
     await auth.login('thosontula+director@gmail.com', 'test-password');
 
@@ -150,7 +150,7 @@ describe('roleCanActivate', () => {
       adminWorkspaceCanActivate()({} as never, { url: '/office-admin' } as never),
     );
 
-    expect(result).not.toBeTrue();
-    expect(auth.isAuthenticated()).toBeFalse();
+    expect(TestBed.inject(Router).serializeUrl(result as never)).toBe('/office-admin/review');
+    expect(auth.isAuthenticated()).toBeTrue();
   });
 });

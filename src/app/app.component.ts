@@ -9,6 +9,8 @@ import { AccessibleDialogDirective } from './core/accessibility/accessible-dialo
 import { AuthService } from './core/services/auth.service';
 import { OnboardingFeature, OnboardingService } from './core/services/onboarding.service';
 import { SeoService } from './core/services/seo.service';
+import { currentUatRole } from './core/uat/uat-feedback';
+import { UatFeedbackService } from './core/uat/uat-feedback.service';
 
 @Component({
   selector: 'app-root',
@@ -21,6 +23,13 @@ export class AppComponent {
   private readonly onboarding = inject(OnboardingService);
   private readonly router = inject(Router);
   private readonly seo = inject(SeoService);
+  private readonly uatFeedback = inject(UatFeedbackService);
+  private readonly uatCandidate = computed(() => {
+    const session = this.auth.currentSession();
+    return session && currentUatRole(session) ? session.userId : null;
+  });
+  private readonly uatEnabledFor = signal<string | null>(null);
+  readonly showUatFeedback = computed(() => !!this.uatCandidate() && this.uatCandidate() === this.uatEnabledFor());
   readonly showDebugControls = !environment.production;
   readonly isOffline = signal(typeof navigator !== 'undefined' ? !navigator.onLine : false);
   readonly currentPath = signal(this.router.url || '/landing');
@@ -52,7 +61,9 @@ export class AppComponent {
     const items: Array<{ label: string; path?: string }> = [
       { label: 'Home', path: this.workspaceLink().path },
     ];
-    if (url === '/profile-settings') {
+    if (url === '/uat-feedback') {
+      items.push({ label: 'UAT feedback and reports' });
+    } else if (url === '/profile-settings') {
       items.push({ label: 'Profile Settings' });
     } else if (url === '/asset-register') {
       items.push({ label: 'Asset Control' });
@@ -60,6 +71,8 @@ export class AppComponent {
       items.push({ label: 'Director Command' });
     } else if (url === '/site-manager') {
       items.push({ label: 'Site Operations' });
+    } else if (url === '/office-admin/review') {
+      items.push({ label: 'Office Admin review' });
     } else if (url === '/office-admin') {
       items.push({ label: 'Office Administration' });
     } else if (url && url !== '/' && url !== this.workspaceLink().path) {
@@ -86,6 +99,17 @@ export class AppComponent {
       window.addEventListener('online', () => this.isOffline.set(false));
       window.addEventListener('offline', () => this.isOffline.set(true));
     }
+
+    effect((onCleanup) => {
+      const candidate = this.uatCandidate();
+      this.uatEnabledFor.set(null);
+      if (!candidate) return;
+      let current = true;
+      onCleanup(() => { current = false; });
+      void this.uatFeedback.canSubmit().then((allowed) => {
+        if (current && allowed) this.uatEnabledFor.set(candidate);
+      }).catch(() => undefined);
+    });
 
     effect(() => {
       const session = this.auth.currentSession();

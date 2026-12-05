@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { expect, Locator, Page, test } from 'playwright/test';
+import { OFFICE_WORKSPACE_QUERIES } from '../../src/app/core/workspace/office-workspace-loader';
 import { RESPONSIVE_TEST_ACCOUNTS, RESPONSIVE_TEST_PASSWORD } from './accounts';
 
 const credentials = {
@@ -12,7 +13,7 @@ test('Office startup hydrates through one workspace snapshot request', async ({ 
   test.skip(testInfo.project.name !== 'desktop', 'Request contract is viewport independent.');
   const snapshots: string[] = [];
   page.on('request', (request) => {
-    if (request.url().includes('/rest/v1/rpc/office_workspace_snapshot_v1')) snapshots.push(request.url());
+    if (request.url().includes('/rest/v1/rpc/office_workspace_snapshot_v2')) snapshots.push(request.url());
   });
   await seedAuthenticatedPage(page, 'office');
   await expect(page.getByRole('heading', { name: 'Control Centre' })).toBeVisible({ timeout: 120000 });
@@ -102,7 +103,53 @@ test('Director review is actual-only, keyboard reachable, and uses document scro
   await page.screenshot({ path: `output/playwright/${testInfo.project.name}-director-review.png`, fullPage: true });
 });
 
-async function seedAuthenticatedPage(page: Page, role: 'office' | 'site' | 'director') {
+test('Director can page to an older pending approval without horizontal scrolling', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'This test verifies the 360px mobile queue.');
+  const pending = (id: string, name: string) => ({
+    id, request_type: 'asset_disposal', status: 'pending', payload: {},
+    requested_by: 'fixture-office', requested_by_name: name, created_at: '2026-11-30T12:00:00Z',
+  });
+  await page.route('**/rest/v1/rpc/office_workspace_snapshot_v2', (route) => route.fulfill({
+    json: {
+      collections: Object.fromEntries(OFFICE_WORKSPACE_QUERIES.map(({ table }) => [table, []])),
+      completeness: Object.fromEntries(OFFICE_WORKSPACE_QUERIES.map(({ table }) =>
+        [table, table === 'approval_requests' ? 'on-demand' : table === 'assets' ? 'truncated' : 'complete'])),
+      pendingApprovals: { rows: [pending('new', 'Newer request')], count: 2, nextCursor: 'fixture-cursor' },
+    },
+  }));
+  let reads = 0;
+  await page.route('**/rest/v1/rpc/workspace_pending_approvals_v1', (route) => {
+    expect(route.request().postDataJSON().p_cursor).toBe('fixture-cursor');
+    if (++reads === 1) return route.fulfill({ status: 503, json: { code: '57014', message: 'Fixture timeout' } });
+    return route.fulfill({ json: { rows: [pending('old', 'Older request')], count: 2, nextCursor: null } });
+  });
+  const historyRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/rest/v1/approval_requests')) historyRequests.push(request.url());
+  });
+
+  await seedAuthenticatedPage(page, 'director', true);
+  await page.getByRole('tab', { name: 'Review Queue' }).click();
+  await expect(page.getByText('Partial collections: assets.')).toBeVisible();
+  await expect(page.getByText('1 of 2 pending approvals loaded.')).toBeVisible();
+  await page.getByRole('button', { name: 'Load older pending approvals' }).click();
+  await expect(page.getByText('1 of 2 pending approvals loaded (last loaded count).')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry pending approvals' }).click();
+  await expect(page.getByText('2 of 2 pending approvals loaded.')).toBeVisible();
+  const queue = page.getByTestId('director-decision-queue-items');
+  const newer = queue.locator('article').filter({ hasText: 'Newer request' });
+  const older = queue.locator('article').filter({ hasText: 'Older request' });
+  await older.getByRole('button', { name: 'Reject' }).scrollIntoViewIfNeeded();
+  await expect(older.getByRole('button', { name: 'Reject' })).toBeEnabled();
+  const newerBox = (await newer.boundingBox())!;
+  const olderBox = (await older.boundingBox())!;
+  expect(olderBox.x).toBe(newerBox.x);
+  expect(olderBox.y).toBeGreaterThan(newerBox.y);
+  await assertResponsiveSurface(page);
+  expect(historyRequests).toEqual([]);
+});
+
+async function seedAuthenticatedPage(page: Page, role: 'office' | 'site' | 'director', skipDirectorGuide = false) {
   const supabaseUrl = process.env.SENATLA_SUPABASE_URL || 'http://127.0.0.1:54321';
   const supabaseAnonKey = process.env.SENATLA_SUPABASE_ANON_KEY;
   if (!supabaseAnonKey) throw new Error('SENATLA_SUPABASE_ANON_KEY is required for responsive browser fixtures.');
@@ -117,9 +164,12 @@ async function seedAuthenticatedPage(page: Page, role: 'office' | 'site' | 'dire
     throw new Error(error?.message || 'Failed to create a deterministic Supabase browser session.');
   }
 
-  await page.addInitScript(({ key, session }) => {
+  await page.addInitScript(({ key, session, skipDirectorGuide }) => {
     localStorage.setItem(key, JSON.stringify(session));
-  }, { key: storageKey, session: data.session });
+    if (skipDirectorGuide) {
+      localStorage.setItem('senatla_ops_onboarding_preferences_v2', JSON.stringify([session.user.id + ':director']));
+    }
+  }, { key: storageKey, session: data.session, skipDirectorGuide });
 
   const path = role === 'office' ? '/office-admin' : role === 'director' ? '/director' : '/site-manager';
   await page.goto(path);

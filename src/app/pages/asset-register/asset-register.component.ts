@@ -15,6 +15,7 @@ import {
   VehicleAsset,
 } from '../../core/models/app.models';
 import { AssetRegistrationService } from '../../core/services/asset-registration.service';
+import { WorkspaceCompletenessComponent } from '../../components/workspace-completeness.component';
 import { OfficeAdminService } from '../../core/services/office-admin.service';
 import { validateAssetRegistration } from '../../core/validation/asset-registration-rules';
 
@@ -27,7 +28,7 @@ type OverlayMode = 'register' | 'import' | null;
   templateUrl: './asset-register.component.html',
   styleUrls: ['./asset-register.component.scss'],
   standalone: true,
-  imports: [ErpMetricListComponent, CommonModule, FormsModule, AssetRegistrationWorkspaceComponent, AssetOperationsComponent],
+  imports: [WorkspaceCompletenessComponent, ErpMetricListComponent, CommonModule, FormsModule, AssetRegistrationWorkspaceComponent, AssetOperationsComponent],
 })
 export class AssetRegisterComponent {
   readonly service = inject(OfficeAdminService);
