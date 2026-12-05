@@ -69,6 +69,8 @@ export class AppComponent {
       items.push({ label: 'Asset Control' });
     } else if (url === '/director') {
       items.push({ label: 'Director Command' });
+    } else if (url === '/site-manager/sites') {
+      items.push({ label: 'Manage sites' });
     } else if (url === '/site-manager') {
       items.push({ label: 'Site Operations' });
     } else if (url === '/office-admin/review') {
