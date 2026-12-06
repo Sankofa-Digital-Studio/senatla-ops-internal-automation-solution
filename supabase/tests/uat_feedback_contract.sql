@@ -91,8 +91,8 @@ set local role authenticated;
 select ok(not public.can_submit_uat_feedback(), 'revocation denies an existing tester session');
 select is((select count(*) from public.uat_feedback_reports), 0::bigint, 'the revoked tester cannot read prior reports');
 select throws_ok(
-  $select public.submit_uat_feedback('8c000000-0000-4000-8000-000000000014', 'office-no-match',
-    'as_expected', 'browser', 'Fixture device', 'The list was empty.', 'once', null, null)$,
+  $revoked$select public.submit_uat_feedback('8c000000-0000-4000-8000-000000000014', 'office-no-match',
+    'as_expected', 'browser', 'Fixture device', 'The list was empty.', 'once', null, null)$revoked$,
   '42501', 'UAT feedback requires an active UAT account.', 'revocation blocks direct submission'
 );
 
