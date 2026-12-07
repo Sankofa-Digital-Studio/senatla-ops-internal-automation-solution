@@ -61,7 +61,7 @@
     "@angular/platform-browser-dynamic": "^22.3.0",
     "@angular/router": "^22.3.0",
     "@capacitor/android": "8.6.3",
-    "@capacitor/camera": "8.2.6",
+    "@capacitor/camera": "8.2.7",
     "@capacitor/core": "8.6.3",
     "@capacitor/ios": "8.6.3",
     "@supabase/supabase-js": "2.119.0",
