@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(40);
+select plan(43);
 select has_function('public', 'office_workspace_snapshot_v1', array[]::text[]);
 select is((select prosecdef from pg_proc where oid='public.office_workspace_snapshot_v1()'::regprocedure), false, 'snapshot uses invoker rights');
 select ok(not has_function_privilege('anon', 'public.office_workspace_snapshot_v1()', 'execute'), 'anonymous callers cannot execute');
@@ -158,9 +158,19 @@ select is((public.workspace_pending_approvals_v1()->>'count')::integer, 21,
   'authorized rejection and subsequent refresh remove the approval from the count');
 set local "request.jwt.claims" = '{"sub":"e7000000-0000-4000-8000-000000000004","role":"authenticated","exp":4102444800}';
 select is((public.workspace_pending_approvals_v1()->>'count')::integer, 1, 'other organization sees only its own queue');
+select is((select count(*) from public.approval_requests where status <> 'pending'
+    and id = 'e7400000-0000-4000-8000-000000000001'),
+  0::bigint, 'recent completed approval is invisible to another organization');
+set local "request.jwt.claims" = '{"sub":"e7000000-0000-4000-8000-000000000003","role":"authenticated","exp":4102444800}';
+select is((select count(*) from public.approval_requests where status <> 'pending'
+    and id = 'e7400000-0000-4000-8000-000000000001'),
+  1::bigint, 'Director sees the completed approval in the same organization');
 set local "request.jwt.claims" = '{"sub":"e7000000-0000-4000-8000-000000000002","role":"authenticated","exp":4102444800}';
 select is(public.workspace_pending_approvals_v1(null, true), '{"count":0,"rows":[],"nextCursor":null}'::jsonb,
   'Site cannot request either operations approval inbox');
+select is((select count(*) from public.approval_requests where status <> 'pending'
+    and id = 'e7400000-0000-4000-8000-000000000001'),
+  0::bigint, 'Site cannot read the completed approval');
 select ok(exists(select 1 from jsonb_array_elements(public.office_workspace_snapshot_v2()->'collections'->'assets') item
     where item->>'id' = 'e7200000-0000-4000-8000-000000000001') = exists(
     select 1 from public.assets where id = 'e7200000-0000-4000-8000-000000000001')
