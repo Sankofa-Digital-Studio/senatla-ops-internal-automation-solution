@@ -83,7 +83,7 @@
     "@angular/compiler-cli": "^22.3.0",
     "@angular/language-service": "^22.3.0",
     "@capacitor/cli": "8.6.3",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@types/jasmine": "~6.0.0",
     "@types/node": "^24.19.4",
     "@typescript-eslint/eslint-plugin": "^8.62.1",
