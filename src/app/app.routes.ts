@@ -28,6 +28,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/login/login.component').then((m) => m.LoginComponent),
   },
   {
+    path: 'site-manager/sites',
+    canActivate: [roleCanActivate('site')],
+    loadComponent: () => import('./pages/site-manager/manage-sites.component').then((m) => m.ManageSitesComponent),
+  },
+  {
     path: 'site-manager',
     canMatch: [roleCanMatch('site')],
     canActivate: [roleCanActivate('site')],
