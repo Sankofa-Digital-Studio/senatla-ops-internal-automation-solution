@@ -74,14 +74,22 @@ export class SupabaseAuthGateway implements AuthGateway {
       await this.completeForcedChange(session.access_token, nextPassword);
       return;
     }
+    if (currentPassword !== undefined) {
+      const email = session.user.email;
+      if (!email || !currentPassword) throw new Error('Enter your current password.');
+      const verificationClient = this.createTransientAuthClient();
+      const { data, error } = await verificationClient.auth.signInWithPassword({ email, password: currentPassword });
+      if (data.session) await verificationClient.auth.signOut({ scope: 'local' });
+      if (error || data.user?.id !== session.user.id) {
+        throw new Error('The current password could not be verified.');
+      }
+    }
     const { error } = await this.supabase.auth.updateUser({ password: nextPassword, current_password: currentPassword });
     if (error) throw error;
   }
 
   async recoverPassword(email: string, code: string, nextPassword: string): Promise<void> {
-    const client = createClient(this.config.api.supabaseUrl!, this.config.api.supabaseAnonKey!, {
-      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
-    });
+    const client = this.createTransientAuthClient();
     const { data, error } = await client.auth.verifyOtp({ token_hash: code, type: 'recovery' });
     if (error || !data.session) throw new Error('The recovery code is invalid, expired, or already used.');
 
@@ -98,6 +106,12 @@ export class SupabaseAuthGateway implements AuthGateway {
     } finally {
       await client.auth.signOut({ scope: 'local' });
     }
+  }
+
+  private createTransientAuthClient() {
+    return createClient(this.config.api.supabaseUrl!, this.config.api.supabaseAnonKey!, {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    });
   }
 
   private async completeForcedChange(accessToken: string, password: string) {
