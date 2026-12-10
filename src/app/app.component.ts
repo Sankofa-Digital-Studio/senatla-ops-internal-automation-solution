@@ -113,11 +113,12 @@ export class AppComponent {
 
     effect(() => {
       const session = this.auth.currentSession();
-      if (!session) {
+      if (!session || session.mustChangePassword) {
         this.guidedSessionKey = null;
+        this.showTour.set(false);
         return;
       }
-      if (!session || session.role !== 'director' || !this.onboarding.shouldAutoOpen(session.userId, session.role)) return;
+      if (this.isPublicRoute() || session.role !== 'director' || !this.onboarding.shouldAutoOpen(session.userId, session.role)) return;
       const key = `${session.userId}:${session.issuedAt}`;
       if (this.guidedSessionKey === key) return;
       this.guidedSessionKey = key;
