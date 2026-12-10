@@ -88,7 +88,20 @@ describe('AppComponent', () => {
     expect(app.isPublicRoute()).toBeFalse();
   });
 
+  it('defers the director guide while the login recovery page is active', async () => {
+    spyOn(router, 'navigate').and.resolveTo(true);
+    app.currentPath.set('/login/recovery?forced=1');
+    await auth.login('thosontula+director@gmail.com', 'test-password');
+    fixture.detectChanges();
+    expect(app.showTour()).toBeFalse();
+
+    app.currentPath.set('/director');
+    fixture.detectChanges();
+    expect(app.showTour()).toBeTrue();
+  });
+
   it('requires the complete Director guide, saves the final preference, and replays from Help', async () => {
+    app.currentPath.set('/director');
     const onboarding = TestBed.inject(OnboardingService);
     spyOn(router, 'navigate').and.resolveTo(true);
     await auth.login('thosontula+director@gmail.com', 'test-password');
@@ -117,6 +130,7 @@ describe('AppComponent', () => {
   });
 
   it('navigates to a guide target, scrolls it into view, and removes the highlight', async () => {
+    app.currentPath.set('/director');
     await auth.login('thosontula+director@gmail.com', 'test-password');
     fixture.detectChanges();
     await fixture.whenStable();

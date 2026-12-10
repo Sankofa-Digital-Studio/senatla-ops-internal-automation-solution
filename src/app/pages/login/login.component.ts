@@ -116,8 +116,9 @@ export class LoginComponent implements OnInit, OnDestroy {
       this.requestedRole = this.normalizeRole(params.get('role') ?? '');
       this.redirectUrl = this.sanitizeRedirect(query.get('redirect'));
       this.errorMsg = '';
-      this.recoveryMode = this.useRecoveryCode || this.isRecoveryRoute(query);
       this.forcedPasswordChange = query.get('forced') === '1';
+      if (this.forcedPasswordChange) this.useRecoveryCode = false;
+      this.recoveryMode = this.useRecoveryCode || this.isRecoveryRoute(query);
       this.recoveryUsernameHint = query.get('mock_user')?.trim().toLowerCase() || '';
       this.recoveryMsg = '';
       if (this.recoveryUsernameHint) this.username = this.recoveryUsernameHint;
@@ -127,7 +128,12 @@ export class LoginComponent implements OnInit, OnDestroy {
         }
         return;
       }
-      if (this.forcedPasswordChange) void this.prepareForcedPasswordChange();
+      if (this.forcedPasswordChange) {
+        void this.prepareForcedPasswordChange();
+      } else if (this.recoveryMode && this.isRecoveryRoute(query)) {
+        this.useRecoveryCode = true;
+        if (query.get('method') !== 'code') void this.prepareVerifiedEmailRecovery();
+      }
 
       if (query.get('onboarding') === '1') {
         void this.openAuthenticatedWizard();
@@ -259,6 +265,9 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.recoveryMode = false;
     this.clearPasswordFields();
     this.errorMsg = '';
+    if (this.router.url.split(/[?#]/)[0] === '/login/recovery') {
+      void this.router.navigate(['/login'], { replaceUrl: true });
+    }
   }
 
   async handlePasswordUpdate() {
@@ -291,6 +300,7 @@ export class LoginComponent implements OnInit, OnDestroy {
     try {
       if (this.useRecoveryCode) {
         await this.auth.recoverPassword(this.username, code, this.recoveryPassword);
+        if (this.auth.currentSession()) await this.auth.logout();
       } else {
         await this.auth.updatePassword(this.recoveryPassword, this.recoveryUsernameHint || this.username);
         await this.auth.logout();
@@ -357,6 +367,12 @@ export class LoginComponent implements OnInit, OnDestroy {
     if (typeof window === 'undefined') return false;
     const hash = window.location.hash || '';
     return hash.includes('type=recovery') || hash.includes('access_token=');
+  }
+
+  private async prepareVerifiedEmailRecovery() {
+    if (!await this.auth.hasVerifiedRecoverySession().catch(() => false)) return;
+    if (!this.recoveryMode || this.forcedPasswordChange || this.route.snapshot.queryParamMap.get('method') === 'code') return;
+    this.useRecoveryCode = false;
   }
 
   private async prepareForcedPasswordChange() {

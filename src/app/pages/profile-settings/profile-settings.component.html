@@ -55,6 +55,7 @@
         <p *ngIf="passwordMessage" class="mt-3 text-sm text-lime-200" role="status">{{ passwordMessage }}</p>
         <p *ngIf="passwordError" class="mt-3 text-sm text-red-300" role="alert">{{ passwordError }}</p>
       </form>
+      <a routerLink="/login/recovery" [queryParams]="{ method: 'code' }" class="mt-4 inline-block text-sm text-lime-200 hover:underline">Forgot your current password?</a>
     </article>
 
     <section class="rounded-[2rem] border border-white/10 bg-slate-900/60 p-6 shadow-2xl md:p-8" aria-labelledby="profile-capabilities-heading">

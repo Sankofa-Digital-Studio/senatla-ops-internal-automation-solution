@@ -66,6 +66,14 @@ export class SupabaseAuthGateway implements AuthGateway {
     return { message: `Password recovery email requested for ${normalizedEmail}.` };
   }
 
+  async hasVerifiedRecoverySession() {
+    const { data, error } = await this.supabase.auth.getClaims();
+    return !error && (data?.claims.amr?.some((entry) => {
+      const method = typeof entry === 'string' ? entry : entry.method;
+      return method === 'recovery' || method === 'otp';
+    }) ?? false);
+  }
+
   async updatePassword(nextPassword: string, _usernameHint?: string, currentPassword?: string): Promise<void> {
     const { data: sessionData, error: sessionError } = await this.supabase.auth.getSession();
     const session = sessionData.session;
@@ -73,6 +81,9 @@ export class SupabaseAuthGateway implements AuthGateway {
     if (session.user.app_metadata?.['must_change_password'] === true) {
       await this.completeForcedChange(session.access_token, nextPassword);
       return;
+    }
+    if (currentPassword === undefined && !await this.hasVerifiedRecoverySession()) {
+      throw new Error('A verified recovery session is required.');
     }
     if (currentPassword !== undefined) {
       const email = session.user.email;

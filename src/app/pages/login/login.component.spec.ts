@@ -62,6 +62,20 @@ describe('LoginComponent', () => {
     expect(component.recoveryMsg).toContain('Password updated');
   });
 
+  it('requires a code when entering recovery without a verified recovery session', async () => {
+    const router = TestBed.inject(Router);
+    const passwordUpdate = spyOn(component.auth, 'updatePassword').and.resolveTo();
+    await router.navigateByUrl('/login/recovery');
+    expect(component.useRecoveryCode).toBeTrue();
+    component.username = 'thosontula+office@gmail.com';
+    component.recoveryPassword = component.confirmRecoveryPassword = 'FreshPassword!2026';
+
+    await component.handlePasswordUpdate();
+
+    expect(passwordUpdate).not.toHaveBeenCalled();
+    expect(component.errorMsg).toContain('one-time recovery code');
+  });
+
   it('routes temporary-password users into the forced password form', async () => {
     component.username = 'thosontula+temporary@gmail.com';
     component.password = 'temporary-password';

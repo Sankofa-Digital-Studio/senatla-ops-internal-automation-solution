@@ -89,6 +89,10 @@ export class AuthService {
     return await this.authGateway.requestPasswordReset(requireAllowedAccessEmail(email), redirectTo);
   }
 
+  async hasVerifiedRecoverySession() {
+    return await this.authGateway.hasVerifiedRecoverySession?.() ?? false;
+  }
+
   async updatePassword(nextPassword: string, usernameHint?: string, currentPassword?: string) {
     await this.authGateway.updatePassword(nextPassword, usernameHint, currentPassword);
   }

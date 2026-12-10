@@ -17,6 +17,7 @@ export interface AuthGateway {
   loadSession(): Promise<AuthSession | null>;
   login(username: string, password: string): Promise<AuthSession | null>;
   requestPasswordReset(email: string, redirectTo?: string): Promise<PasswordResetRequestResult>;
+  hasVerifiedRecoverySession?(): Promise<boolean>;
   updatePassword(nextPassword: string, usernameHint?: string, currentPassword?: string): Promise<void>;
   recoverPassword?(email: string, code: string, nextPassword: string): Promise<void>;
   updateDisplayName(displayName: string): Promise<void>;
