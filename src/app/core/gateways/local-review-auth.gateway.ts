@@ -93,7 +93,7 @@ export class LocalReviewAuthGateway implements AuthGateway {
     };
   }
 
-  async updatePassword(nextPassword: string, usernameHint?: string): Promise<void> {
+  async updatePassword(nextPassword: string, usernameHint?: string, currentPassword?: string): Promise<void> {
     const password = nextPassword.trim();
     if (password.length < 8) throw new Error('Choose a password with at least 8 characters.');
 
@@ -101,9 +101,21 @@ export class LocalReviewAuthGateway implements AuthGateway {
     const account = this.credentials.get(email);
     if (!account) throw new Error('Local recovery session is unavailable. Request a new reset link.');
 
+    const session = this.readSession();
+    if (session?.username !== email && sessionStorage.getItem(MOCK_RESET_KEY) !== email) {
+      throw new Error('Sign in again or request a new recovery link.');
+    }
+    if (currentPassword !== undefined && account.password !== currentPassword) {
+      throw new Error('The current password is incorrect.');
+    }
     this.credentials.set(email, { ...account, password, mustChangePassword: false });
     sessionStorage.removeItem(MOCK_RESET_KEY);
-    this.emit(null);
+    if (session?.username === email && currentPassword !== undefined) {
+      this.persistSession({ ...session, mustChangePassword: false });
+    } else {
+      this.clearSession();
+      this.emit(null);
+    }
   }
 
   async updateDisplayName(displayName: string): Promise<void> {

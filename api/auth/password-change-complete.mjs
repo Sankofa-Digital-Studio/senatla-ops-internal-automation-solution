@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { evaluatePassword } from '../../scripts/password-policy.mjs';
 
 export function buildPasswordChangeCompleteHandler({ createAdminClient = createClient, now = () => new Date() } = {}) {
   return async function handler(req, res) {
@@ -33,12 +34,19 @@ export function buildPasswordChangeCompleteHandler({ createAdminClient = createC
 
     const currentMetadata = user.app_metadata && typeof user.app_metadata === 'object' ? user.app_metadata : {};
     if (currentMetadata.must_change_password !== true) {
-      res.status(200).json({ ok: true, alreadyComplete: true });
+      res.status(409).json({ error: 'This password setup session has already been completed. Sign in again.' });
+      return;
+    }
+
+    const password = req.body?.password;
+    if (typeof password !== 'string' || Buffer.byteLength(password, 'utf8') > 72 || !evaluatePassword(password).acceptable) {
+      res.status(400).json({ error: 'Choose a strong new password of no more than 72 bytes.' });
       return;
     }
 
     const completedAt = now().toISOString();
     const { error: updateError } = await adminClient.auth.admin.updateUserById(user.id, {
+      password,
       app_metadata: {
         ...currentMetadata,
         must_change_password: false,
@@ -46,7 +54,7 @@ export function buildPasswordChangeCompleteHandler({ createAdminClient = createC
       },
     });
     if (updateError) {
-      res.status(500).json({ error: 'Password changed, but account activation could not be completed.' });
+      res.status(500).json({ error: 'The password change could not be completed.' });
       return;
     }
 

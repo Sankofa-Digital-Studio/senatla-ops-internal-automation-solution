@@ -351,10 +351,42 @@ export function buildAdminUsersHandler({ createAdminClient }) {
       return;
     }
 
+    if (action === 'issue_recovery_code') {
+      const allowedIssuer = actorEmail === 'thosontula+tag@gmail.com' || actorEmail === 'thosontula@gmail.com';
+      const email = normalizeEmail(targetProfile.username);
+      if (!allowedIssuer || profile.role !== 'director' || authUserData.user.app_metadata?.must_change_password === true) {
+        res.status(403).json({ error: 'Only the authorized super-user can issue recovery codes.' });
+        return;
+      }
+      if (!email || !targetProfile.is_active) {
+        res.status(400).json({ error: 'Recovery requires an active provisioned account.' });
+        return;
+      }
+      const { data: target, error: targetError } = await adminClient.auth.admin.getUserById(userId);
+      if (targetError || normalizeEmail(target?.user?.email) !== email) {
+        res.status(409).json({ error: 'The login email and profile email must match.' });
+        return;
+      }
+      const { data, error } = await adminClient.auth.admin.generateLink({ type: 'recovery', email });
+      const code = data?.properties?.hashed_token;
+      if (error || !code || data.user?.id !== userId) {
+        res.status(502).json({ error: 'A recovery code could not be issued.' });
+        return;
+      }
+      await recordAuthEvent(adminClient, profile, actorId, userId, 'password_reset_requested', { delivery: 'manual' });
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({ ok: true, recoveryCode: code });
+      return;
+    }
+
     if (action === 'send_reset') {
       const email = normalizeEmail(targetProfile.username);
       if (!email) {
         res.status(400).json({ error: 'Target user has no work email.' });
+        return;
+      }
+      if (email === 'joppa-workshop+uat@senatlatrading.com') {
+        res.status(400).json({ error: 'This account uses an administrator-issued recovery code.' });
         return;
       }
       const redirectTo = normalizeResetRedirect(payload.redirectTo);

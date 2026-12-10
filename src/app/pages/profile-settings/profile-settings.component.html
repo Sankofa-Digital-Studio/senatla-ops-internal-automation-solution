@@ -38,6 +38,23 @@
         <p *ngIf="profileMessage" class="mt-3 text-sm font-bold text-lime-200" role="status">{{ profileMessage }}</p>
         <p *ngIf="profileError" class="mt-3 text-sm font-bold text-red-300" role="alert">{{ profileError }}</p>
       </form>
+      <form class="mt-5 border-t border-white/10 pt-5" (ngSubmit)="changePassword()" aria-labelledby="change-password-heading">
+        <h2 id="change-password-heading" class="text-lg font-black">Change password</h2>
+        <div class="mt-3 grid gap-4 sm:grid-cols-3">
+          <label class="block text-sm">Current password
+            <input name="currentPassword" type="password" [(ngModel)]="currentPassword" autocomplete="current-password" required class="mt-2 w-full rounded-xl border border-white/15 bg-slate-950 px-4 py-3">
+          </label>
+          <label class="block text-sm">New password
+            <input name="nextPassword" type="password" [(ngModel)]="nextPassword" autocomplete="new-password" required class="mt-2 w-full rounded-xl border border-white/15 bg-slate-950 px-4 py-3">
+          </label>
+          <label class="block text-sm">Confirm new password
+            <input name="confirmPassword" type="password" [(ngModel)]="confirmPassword" autocomplete="new-password" required class="mt-2 w-full rounded-xl border border-white/15 bg-slate-950 px-4 py-3">
+          </label>
+        </div>
+        <button type="submit" [disabled]="isChangingPassword" class="mt-4 rounded-full bg-lime-300 px-5 py-3 text-xs font-bold text-slate-950 disabled:opacity-60">Save new password</button>
+        <p *ngIf="passwordMessage" class="mt-3 text-sm text-lime-200" role="status">{{ passwordMessage }}</p>
+        <p *ngIf="passwordError" class="mt-3 text-sm text-red-300" role="alert">{{ passwordError }}</p>
+      </form>
     </article>
 
     <section class="rounded-[2rem] border border-white/10 bg-slate-900/60 p-6 shadow-2xl md:p-8" aria-labelledby="profile-capabilities-heading">

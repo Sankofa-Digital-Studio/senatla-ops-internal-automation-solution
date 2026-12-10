@@ -32,8 +32,9 @@ function clientDouble({ email = 'worker@senatlatrading.com', mustChangePassword 
   };
 }
 
-function request() {
-  return { method: 'POST', headers: { authorization: 'Bearer session-token' } };
+const replacement = 'FreshTestPassword!2026';
+function request(password = replacement) {
+  return { method: 'POST', headers: { authorization: 'Bearer session-token' }, body: { password } };
 }
 
 test.beforeEach(() => {
@@ -55,7 +56,7 @@ test('clears only the protected forced-password flag', async () => {
   assert.deepEqual(res.body, { ok: true, alreadyComplete: false });
   assert.deepEqual(state.updates, [{
     userId: 'user-1',
-    payload: { app_metadata: { role: 'site', must_change_password: false, password_changed_at: '2026-11-01T12:00:00.000Z' } },
+    payload: { password: replacement, app_metadata: { role: 'site', must_change_password: false, password_changed_at: '2026-11-01T12:00:00.000Z' } },
   }]);
 });
 
@@ -66,7 +67,7 @@ test('is idempotent after the forced change is complete', async () => {
 
   await handler(request(), res);
 
-  assert.deepEqual(res.body, { ok: true, alreadyComplete: true });
+  assert.equal(res.statusCode, 409);
   assert.equal(state.updates.length, 0);
 });
 
@@ -89,5 +90,13 @@ test('fails closed when protected metadata cannot be cleared', async () => {
   await handler(request(), res);
 
   assert.equal(res.statusCode, 500);
-  assert.deepEqual(res.body, { error: 'Password changed, but account activation could not be completed.' });
+  assert.deepEqual(res.body, { error: 'The password change could not be completed.' });
+});
+
+test('rejects a forced change without a valid replacement password', async () => {
+  const { client, state } = clientDouble();
+  const res = responseDouble();
+  await buildPasswordChangeCompleteHandler({ createAdminClient: () => client })(request('weak'), res);
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(state.updates, []);
 });

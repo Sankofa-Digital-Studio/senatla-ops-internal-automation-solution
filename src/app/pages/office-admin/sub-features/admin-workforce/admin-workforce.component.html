@@ -1,3 +1,27 @@
+@if (missingStartDates().length) {
+  <section class="mb-4 rounded-xl border border-amber-600/40 bg-gray-900 p-4" aria-labelledby="start-date-tasks">
+    <h2 id="start-date-tasks" class="font-bold text-amber-100">Employment start dates to complete ({{ missingStartDates().length }})</h2>
+    <ul class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      @for (employee of missingStartDates(); track employee.id) {
+        <li>
+          <button type="button" (click)="openStartDateTask(employee)" class="min-h-11 w-full rounded-lg border border-gray-700 px-3 py-2 text-left text-sm hover:border-amber-400">
+            {{ employee.firstName }} {{ employee.surname }} · {{ service.getSiteName(employee.siteId) }}
+          </button>
+        </li>
+      }
+    </ul>
+    @if (editingStartDateFor(); as employee) {
+      <form (ngSubmit)="saveStartDateTask()" class="mt-4 flex flex-wrap items-end gap-3">
+        <label class="block text-sm">
+          Start date for {{ employee.firstName }} {{ employee.surname }}
+          <input type="date" name="startDateTask" [(ngModel)]="startDateDraft" required class="mt-1 block min-h-11 rounded border border-gray-700 bg-gray-950 px-3">
+        </label>
+        <button type="submit" [disabled]="busy() || !startDateDraft" class="min-h-11 rounded bg-amber-400 px-4 font-bold text-gray-950 disabled:opacity-50">Save start date</button>
+        <button type="button" [disabled]="busy()" (click)="editingStartDateFor.set(null)" class="min-h-11 rounded border border-gray-700 px-4">Cancel</button>
+      </form>
+    }
+  </section>
+}
 <div class="space-y-4">
   @if (feedback()) {
     <div class="rounded-xl border border-yellow-700/60 bg-yellow-950/40 p-3 text-xs text-yellow-200">

@@ -8,7 +8,6 @@ import { SessionDataCacheService } from './session-data-cache.service';
 import {
   isAllowedAccessEmail,
   isDeveloperDirectorEmail,
-  isPermanentDeveloperEmail,
   normalizeAccessEmail,
   requireAllowedAccessEmail,
 } from '../auth/access-email-policy';
@@ -40,7 +39,7 @@ export class AuthService {
   readonly session = computed(() => this.currentSession());
   readonly isReady = this.readyState.asReadonly();
   readonly isAuthenticated = computed(() => !!this.currentSession());
-  readonly isDeveloper = computed(() => isPermanentDeveloperEmail(this.currentSession()?.username ?? ''));
+  readonly isDeveloper = computed(() => this.isDeveloperDirector());
   readonly isDeveloperDirector = computed(() => {
     const session = this.currentSession();
     return session?.role === 'director' && isDeveloperDirectorEmail(session.username);
@@ -90,8 +89,13 @@ export class AuthService {
     return await this.authGateway.requestPasswordReset(requireAllowedAccessEmail(email), redirectTo);
   }
 
-  async updatePassword(nextPassword: string, usernameHint?: string) {
-    await this.authGateway.updatePassword(nextPassword, usernameHint);
+  async updatePassword(nextPassword: string, usernameHint?: string, currentPassword?: string) {
+    await this.authGateway.updatePassword(nextPassword, usernameHint, currentPassword);
+  }
+
+  async recoverPassword(email: string, code: string, nextPassword: string) {
+    if (!this.authGateway.recoverPassword) throw new Error('Recovery codes are unavailable in this environment.');
+    await this.authGateway.recoverPassword(requireAllowedAccessEmail(email), code, nextPassword);
   }
 
   async updateDisplayName(displayName: string) {
@@ -113,7 +117,7 @@ export class AuthService {
   switchWorkspace(role: AppRole) {
     const session = this.currentSession();
     if (!session) throw new Error('No active session.');
-    if (!isPermanentDeveloperEmail(session.username)) {
+    if (!this.isDeveloperDirector()) {
       throw new Error('Cross-workspace switching is restricted to the authorized developer account.');
     }
     this.switchedRoleState.set(role);

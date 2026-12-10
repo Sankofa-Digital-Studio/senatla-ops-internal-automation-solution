@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
-import { AuthChangeEvent, Session } from '@supabase/supabase-js';
+import { Injectable, inject } from '@angular/core';
+import { AuthChangeEvent, Session, createClient } from '@supabase/supabase-js';
+import { RUNTIME_CONFIG } from '../config/runtime-config';
 import { AppRole, AuthSession } from '../models/app.models';
 import { upstreamSessionExpiry } from '../auth/session-policy';
 import { isAllowedAccessEmail, normalizeAccessEmail, requireAllowedAccessEmail } from '../auth/access-email-policy';
@@ -21,6 +22,7 @@ type SiteAccessRow = {
 @Injectable()
 export class SupabaseAuthGateway implements AuthGateway {
   private readonly supabase = injectSupabaseClient();
+  private readonly config = inject(RUNTIME_CONFIG);
   private authSubscriptionStarted = false;
   private readonly listeners = new Set<(session: AuthSession | null) => void>();
 
@@ -64,30 +66,49 @@ export class SupabaseAuthGateway implements AuthGateway {
     return { message: `Password recovery email requested for ${normalizedEmail}.` };
   }
 
-  async updatePassword(nextPassword: string): Promise<void> {
-    const { error } = await this.supabase.auth.updateUser({ password: nextPassword });
-    if (error) {
-      throw error;
-    }
-
+  async updatePassword(nextPassword: string, _usernameHint?: string, currentPassword?: string): Promise<void> {
     const { data: sessionData, error: sessionError } = await this.supabase.auth.getSession();
-    const accessToken = sessionData.session?.access_token;
-    if (sessionError || !accessToken) {
-      throw new Error('Password changed, but the authenticated session could not be verified. Sign in again to continue.');
+    const session = sessionData.session;
+    if (sessionError || !session) throw new Error('Sign in again to change your password.');
+    if (session.user.app_metadata?.['must_change_password'] === true) {
+      await this.completeForcedChange(session.access_token, nextPassword);
+      return;
     }
+    const { error } = await this.supabase.auth.updateUser({ password: nextPassword, current_password: currentPassword });
+    if (error) throw error;
+  }
 
+  async recoverPassword(email: string, code: string, nextPassword: string): Promise<void> {
+    const client = createClient(this.config.api.supabaseUrl!, this.config.api.supabaseAnonKey!, {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    });
+    const { data, error } = await client.auth.verifyOtp({ token_hash: code, type: 'recovery' });
+    if (error || !data.session) throw new Error('The recovery code is invalid, expired, or already used.');
+
+    try {
+      if (normalizeAccessEmail(data.user?.email || '') !== email) {
+        throw new Error('The recovery code is invalid, expired, or already used.');
+      }
+      if (data.user?.app_metadata?.['must_change_password'] === true) {
+        await this.completeForcedChange(data.session.access_token, nextPassword);
+      } else {
+        const result = await client.auth.updateUser({ password: nextPassword });
+        if (result.error) throw result.error;
+      }
+    } finally {
+      await client.auth.signOut({ scope: 'local' });
+    }
+  }
+
+  private async completeForcedChange(accessToken: string, password: string) {
     const response = await fetch('/api/auth/password-change-complete', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}` },
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
     });
     if (!response.ok) {
       const payload = await response.json().catch(() => ({})) as { error?: string };
-      throw new Error(payload.error || 'Password changed, but account activation could not be completed.');
-    }
-
-    const { error: refreshError } = await this.supabase.auth.refreshSession();
-    if (refreshError) {
-      throw new Error('Password changed. Sign in again to refresh account access.');
+      throw new Error(payload.error || 'Password could not be changed.');
     }
   }
 

@@ -110,6 +110,31 @@ export class AdminWorkforceComponent {
     return this.service.ppeIssues().filter((p) => p.employeeId === emp.id);
   });
 
+  readonly missingStartDates = computed(() => this.service.employees().filter((employee) => !employee.startDate));
+  readonly editingStartDateFor = signal<Employee | null>(null);
+  startDateDraft = '';
+
+  openStartDateTask(employee: Employee) {
+    this.startDateDraft = '';
+    this.feedback.set('');
+    this.editingStartDateFor.set(employee);
+  }
+
+  async saveStartDateTask() {
+    const employee = this.editingStartDateFor();
+    if (!employee || this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.service.completeEmployeeStartDate(employee.id, this.startDateDraft);
+      this.editingStartDateFor.set(null);
+      this.feedback.set('Employment start date saved.');
+    } catch (error) {
+      this.feedback.set(error instanceof Error ? error.message : 'The start date could not be saved.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   statusVariant(status: EmploymentStatus | string | undefined): ErpStatusVariant {
     switch (status) {
       case 'active':

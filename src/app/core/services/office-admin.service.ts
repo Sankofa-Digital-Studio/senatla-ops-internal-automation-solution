@@ -88,14 +88,14 @@ type EmployeeRow = {
   organization_id: string | null;
   first_name: string;
   surname: string;
-  id_number: string;
+  id_number: string | null;
   company_number: string | null;
   role: Employee['role'];
   designation: string | null;
   site_id: string;
   group_id: string | null;
   employment_status: EmploymentStatus;
-  start_date: string;
+  start_date: string | null;
   basic_rate: number;
   pay_rate_unit: Employee['payRateUnit'] | null;
   safety_qualifications: string[] | null;
@@ -499,6 +499,16 @@ export class OfficeAdminService {
     });
   }
 
+  async issueRecoveryCode(userId: string): Promise<string> {
+    if (!this.supabase) throw new Error('Recovery code issuance requires a connected Senatla workspace.');
+    const result = await this.callAdminUserApi('PATCH', { action: 'issue_recovery_code', userId });
+    const code = result['recoveryCode'];
+    if (typeof code !== 'string' || !/^[a-f0-9]{56}$/i.test(code)) {
+      throw new Error('The authentication service did not return a valid recovery code.');
+    }
+    return code;
+  }
+
   async requestPasswordReset(userId: string) {
     const user = this.users().find((entry) => entry.id === userId);
     if (!user) throw new Error('User not found.');
@@ -865,7 +875,9 @@ export class OfficeAdminService {
   async saveEmployee(employee: Employee & { employmentStatus?: EmploymentStatus }) {
     const operation = employee.id ? 'employee_updated' : 'employee_created';
     const normalized = this.normalizeEmployee(employee);
-    if (!normalized.firstName || !normalized.surname || !/^(?:\d{13}|UAT-EMP-\d{4,})$/i.test(normalized.idNumber)) {
+    const importedWithoutId = !!employee.id && !!normalized.companyNumber && !normalized.idNumber
+      && this.employees().some((existing) => existing.id === employee.id && !existing.idNumber);
+    if (!normalized.firstName || !normalized.surname || (!importedWithoutId && !/^(?:\d{13}|UAT-EMP-\d{4,})$/i.test(normalized.idNumber))) {
       throw new Error('Employee details are incomplete.');
     }
 
@@ -875,14 +887,14 @@ export class OfficeAdminService {
         organization_id: normalized.organizationId,
         first_name: normalized.firstName,
         surname: normalized.surname,
-        id_number: normalized.idNumber,
+        id_number: normalized.idNumber || null,
         company_number: normalized.companyNumber ?? null,
         role: normalized.role,
         designation: normalized.designation ?? null,
         site_id: normalized.siteId,
         group_id: normalized.groupId ?? null,
         employment_status: normalized.employmentStatus ?? 'active',
-        start_date: normalized.startDate,
+        start_date: normalized.startDate || null,
         basic_rate: normalized.basicRate,
         pay_rate_unit: normalized.payRateUnit ?? 'daily',
         safety_qualifications: normalized.safetyQualifications ?? [],
@@ -915,7 +927,7 @@ export class OfficeAdminService {
         id: employee.id, organization_id: employee.organizationId, first_name: employee.firstName, surname: employee.surname,
         id_number: employee.idNumber, company_number: employee.companyNumber ?? null, role: employee.role, designation: employee.designation ?? null,
         site_id: employee.siteId, group_id: employee.groupId ?? null, employment_status: employee.employmentStatus ?? 'active',
-        start_date: employee.startDate, basic_rate: employee.basicRate, pay_rate_unit: employee.payRateUnit ?? 'daily',
+        start_date: employee.startDate || null, basic_rate: employee.basicRate, pay_rate_unit: employee.payRateUnit ?? 'daily',
         safety_qualifications: employee.safetyQualifications ?? [], additional_fields: encodeEmployeeRates(employee),
         salary_advances: employee.salaryAdvances, financials: employee.financials, logs: employee.logs,
         adjustments: employee.adjustments, tax_ref_number: employee.taxRefNumber ?? null,
@@ -942,6 +954,31 @@ export class OfficeAdminService {
     await this.logActivity('employee_archived', 'employee', employeeId, {
       httpMethod: 'DELETE', friendlyAction: 'Employee profile archived', companyNumber: employee.companyNumber ?? null,
     });
+  }
+
+  async completeEmployeeStartDate(employeeId: string, startDate: string) {
+    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? new Date(startDate) : null;
+    if (!parsed || !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== startDate) {
+      throw new Error('Enter a valid employment start date.');
+    }
+    const employee = this.employees().find((entry) => entry.id === employeeId);
+    if (!employee || employee.startDate) throw new Error('This task has already been resolved.');
+
+    if (this.supabase) {
+      const { data, error } = await this.supabase.from('employees')
+        .update({ start_date: startDate })
+        .eq('id', employeeId)
+        .eq('organization_id', employee.organizationId || SENATLA_TRADING_ORGANIZATION_ID)
+        .is('start_date', null)
+        .select('id')
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('This task has already been resolved. Refresh the workforce list.');
+    }
+
+    this.employees.update((employees) => employees.map((entry) => entry.id === employeeId ? { ...entry, startDate } : entry));
+    await this.persistLocalWorkspace();
+    await this.logActivity('employee_updated', 'employee', employeeId, { friendlyAction: 'Employment start date recorded' });
   }
 
   async updateEmployeeStatus(employeeId: string, employmentStatus: EmploymentStatus) {
@@ -2195,6 +2232,7 @@ export class OfficeAdminService {
   private findDuplicateIds() {
     const counts = new Map<string, number>();
     for (const employee of this.employees()) {
+      if (!employee.idNumber) continue;
       counts.set(employee.idNumber, (counts.get(employee.idNumber) || 0) + 1);
     }
     return [...counts.entries()].filter(([, count]) => count > 1).map(([id]) => id);
@@ -2298,13 +2336,13 @@ export class OfficeAdminService {
       organizationId: row.organization_id || SENATLA_TRADING_ORGANIZATION_ID,
       firstName: row.first_name,
       surname: row.surname,
-      idNumber: row.id_number,
+      idNumber: row.id_number ?? '',
       companyNumber: row.company_number || undefined,
       role: row.role,
       designation: row.designation || row.role,
       siteId: row.site_id,
       groupId: row.group_id || undefined,
-      startDate: row.start_date,
+      startDate: row.start_date ?? '',
       basicRate: Number(row.basic_rate || 0),
       payRateUnit: row.pay_rate_unit || 'daily',
       safetyQualifications: row.safety_qualifications || [],

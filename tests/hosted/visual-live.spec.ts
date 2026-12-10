@@ -57,7 +57,7 @@ test.describe('Live Visual Testing Suite', () => {
     expect(fs.existsSync(screenshotPath)).toBe(true);
   });
 
-  test('Visual Test 3: Forgot Password Recovery PIN verification prompt', async ({ page }, testInfo) => {
+  test('Visual Test 3: Forgot Password one-time recovery code', async ({ page }, testInfo) => {
     const projectName = testInfo.project.name;
     await page.goto('/login', { waitUntil: 'networkidle' });
 
@@ -67,19 +67,19 @@ test.describe('Live Visual Testing Suite', () => {
     await expect(forgotBtn).toBeVisible();
     await forgotBtn.click();
 
-    // Recovery PIN prompt should now be rendered
-    const pinInput = page.locator('#forgot-recovery-pin');
-    await expect(pinInput).toBeVisible();
-    await expect(page.getByText('Enter Your Recovery PIN')).toBeVisible();
-    await expect(page.getByRole('button', { name: /send recovery link/i })).toBeVisible();
+    // The code field is displayed with the new password fields
+    const codeInput = page.locator('#recovery-code');
+    await expect(codeInput).toBeVisible();
+    await expect(page.getByText('One-time recovery code')).toBeVisible();
+    await expect(page.getByRole('button', { name: /save new password/i })).toBeVisible();
 
     // Save screenshot evidence
-    const screenshotPath = path.join(screenshotDir, `03-forgot-pin-prompt-${projectName}.png`);
+    const screenshotPath = path.join(screenshotDir, `03-forgot-code-prompt-${projectName}.png`);
     await page.screenshot({ path: screenshotPath, fullPage: true });
     expect(fs.existsSync(screenshotPath)).toBe(true);
   });
 
-  test('Visual Test 4: Password Strength Meter & Dynamic Recovery PIN Reveal', async ({ page }, testInfo) => {
+  test('Visual Test 4: Password strength meter', async ({ page }, testInfo) => {
     const projectName = testInfo.project.name;
     await page.goto('/login/recovery?mock_user=maggie%40senatlatrading.com', { waitUntil: 'networkidle' });
 
@@ -87,9 +87,9 @@ test.describe('Live Visual Testing Suite', () => {
     const newPwdInput = page.locator('#recovery-password');
     await expect(newPwdInput).toBeVisible();
 
-    // Initial state: Recovery PIN must be HIDDEN and strength must be 0% Weak (Red)
-    const pinField = page.locator('#recovery-pin');
-    await expect(pinField).not.toBeAttached();
+    // A recovery-link visit shows the strength meter without a separate code field.
+    const codeField = page.locator('#recovery-code');
+    await expect(codeField).not.toBeAttached();
     await expect(page.getByText('0% (Weak)')).toBeVisible();
 
     // Save initial state screenshot
@@ -100,8 +100,8 @@ test.describe('Live Visual Testing Suite', () => {
     // State 1: Invalid password due to adjacent constraints (MYPASSw0RD#)
     await newPwdInput.fill('MYPASSw0RD#');
     await expect(page.getByText(/cannot appear next to each other/i)).toBeVisible();
-    // PIN field must remain hidden
-    await expect(pinField).not.toBeAttached();
+    // A recovery link supplies its own authentication.
+    await expect(codeField).not.toBeAttached();
 
     const invalidScreenshot = path.join(screenshotDir, `04-recovery-invalid-adjacent-${projectName}.png`);
     await page.screenshot({ path: invalidScreenshot, fullPage: true });
@@ -116,7 +116,7 @@ test.describe('Live Visual Testing Suite', () => {
     await expect(progressBar).toHaveClass(/bg-amber-400/);
 
     // Recovery PIN field must now be dynamically REVEALED into view!
-    await expect(pinField).toBeVisible();
+    await expect(codeField).not.toBeAttached();
     await expect(page.getByText('4-5 Digit Recovery PIN')).toBeVisible();
 
     const amberRevealedScreenshot = path.join(screenshotDir, `04-recovery-amber-pin-revealed-${projectName}.png`);
@@ -127,7 +127,7 @@ test.describe('Live Visual Testing Suite', () => {
     await newPwdInput.fill('theSusp3k_t#SuperLong2026!');
     await expect(page.getByText(/100% \(Acceptable · Strong\)/i)).toBeVisible();
     await expect(progressBar).toHaveClass(/bg-lime-300/);
-    await expect(pinField).toBeVisible();
+    await expect(codeField).not.toBeAttached();
 
     const greenScreenshot = path.join(screenshotDir, `04-recovery-green-100-${projectName}.png`);
     await page.screenshot({ path: greenScreenshot, fullPage: true });

@@ -37,33 +37,29 @@ describe('LoginComponent', () => {
     expect(component.modeHint).toBe('Secure access portal · Email and password only');
   });
 
-  it('requests a password reset for a known demo account using recovery PIN flow', async () => {
+  it('rejects legacy recovery PINs without calling the authentication provider', async () => {
+    const redeem = spyOn(component.auth, 'recoverPassword');
     component.username = 'thosontula+office@gmail.com';
-    component.forgotPin = '4829';
-
-    await component.confirmAndRequestPasswordReset();
-
-    expect(component.recoveryMsg).toContain('Mock reset prepared');
-    expect(component.recoveryMsg).toContain('/login/recovery?mock_user=thosontula%2Boffice%40gmail.com');
+    component.initiatePasswordReset();
+    component.recoveryCode = '4829';
+    component.recoveryPassword = component.confirmRecoveryPassword = 'FreshPassword!2026';
+    await component.handlePasswordUpdate();
+    expect(redeem).not.toHaveBeenCalled();
+    expect(component.errorMsg).toContain('one-time recovery code');
   });
 
-  it('updates a password during local recovery mode with non-adjacent password and PIN', async () => {
+  it('redeems an administrator-issued recovery code without requesting email', async () => {
+    const redeem = spyOn(component.auth, 'recoverPassword').and.resolveTo();
+    const emailReset = spyOn(component.auth, 'requestPasswordReset');
     component.username = 'thosontula+office@gmail.com';
-    component.recoveryMode = true;
-    component.recoveryUsernameHint = 'thosontula+office@gmail.com';
-    component.recoveryPassword = 'theSusp3k_t#';
-    component.confirmRecoveryPassword = 'theSusp3k_t#';
-    component.recoveryPin = '58291';
-    component.onPasswordChange('theSusp3k_t#');
-
-    expect(component.isRecoveryPinHidden).toBeFalse();
-
+    component.initiatePasswordReset();
+    component.recoveryCode = 'a'.repeat(56);
+    component.recoveryPassword = component.confirmRecoveryPassword = 'FreshPassword!2026';
     await component.handlePasswordUpdate();
-    component.username = 'thosontula+office@gmail.com';
-    component.password = 'theSusp3k_t#';
-    await component.handleLogin();
-
-    expect(component.errorMsg).toBe('');
+    expect(redeem).toHaveBeenCalledOnceWith(component.username, 'a'.repeat(56), 'FreshPassword!2026');
+    expect(emailReset).not.toHaveBeenCalled();
+    expect(component.recoveryCode).toBe('');
+    expect(component.recoveryMsg).toContain('Password updated');
   });
 
   it('routes temporary-password users into the forced password form', async () => {
@@ -88,7 +84,6 @@ describe('LoginComponent', () => {
 
     component.recoveryPassword = 'NewAliasPassword_2026!';
     component.confirmRecoveryPassword = 'NewAliasPassword_2026!';
-    component.recoveryPin = '58291';
     component.onPasswordChange(component.recoveryPassword);
     await component.handlePasswordUpdate();
 
@@ -99,65 +94,19 @@ describe('LoginComponent', () => {
     await component.handleLogin();
 
     expect(TestBed.inject(Router).url).toBe('/director');
-    expect(component.auth.isDeveloper()).toBeFalse();
+    expect(component.auth.isDeveloper()).toBeTrue();
   });
 
-  it('renders strength meter and hides recovery PIN until password is valid', () => {
-    const fix = TestBed.createComponent(LoginComponent);
-    const comp = fix.componentInstance;
-    comp.recoveryMode = true;
-    fix.detectChanges();
-
-    const page = fix.nativeElement as HTMLElement;
-    const pwdInput = page.querySelector('#recovery-password') as HTMLInputElement;
-    expect(pwdInput).not.toBeNull();
-    expect(page.querySelector('#recovery-pin')).toBeNull();
-
-    // Type an invalid password (adjacent constraints)
-    comp.onPasswordChange('MYPASSw0RD#');
-    fix.detectChanges();
-
-    expect(comp.isRecoveryPinHidden).toBeTrue();
-    expect(page.querySelector('#recovery-pin')).toBeNull();
-
-    // Type a valid password (non-adjacent constraints)
-    comp.onPasswordChange('theSusp3k_t#');
-    fix.detectChanges();
-
-    expect(comp.passwordStrength().acceptable).toBeTrue();
-    expect(comp.isRecoveryPinHidden).toBeFalse();
-    expect(page.querySelector('#recovery-pin')).not.toBeNull();
-  });
-
-  it('disables pasting on confirm password input and shows transient notice', () => {
-    component.recoveryMode = true;
-    fixture.detectChanges();
-
-    const preventDefaultSpy = jasmine.createSpy('preventDefault');
-    component.preventPaste({ preventDefault: preventDefaultSpy } as any);
-
-    expect(preventDefaultSpy).toHaveBeenCalled();
-    expect(component.pastingDisabledNotice()).toBeTrue();
-  });
-
-  it('checks PIN availability when 4-5 digits entered and displays verification badge', async () => {
-    const fix = TestBed.createComponent(LoginComponent);
-    const comp = fix.componentInstance;
-    comp.recoveryMode = true;
-    comp.onPasswordChange('theSusp3k_t#');
-    fix.detectChanges();
-
-    expect(comp.pinChecked()).toBeFalse();
-
-    await comp.onPinChange('4829');
-    fix.detectChanges();
-
-    expect(comp.pinChecked()).toBeTrue();
-    expect(comp.pinAvailable()).toBeTrue();
-    expect(comp.pinMessage()).toContain('available');
-
-    const page = fix.nativeElement as HTMLElement;
-    expect(page.textContent).toContain('PIN is new and available');
+  it('renders the password strength meter and lets password managers fill confirmation', () => {
+    const recoveryFixture = TestBed.createComponent(LoginComponent);
+    recoveryFixture.componentInstance.initiatePasswordReset();
+    recoveryFixture.componentInstance.onPasswordChange('theSusp3k_t#');
+    recoveryFixture.detectChanges();
+    const page = recoveryFixture.nativeElement as HTMLElement;
+    expect(page.querySelector('[role=progressbar]')).not.toBeNull();
+    expect(page.querySelector('#recovery-code')).not.toBeNull();
+    expect(page.querySelector('#recovery-password-confirmation')?.getAttribute('autocomplete')).toBe('new-password');
+    expect(recoveryFixture.componentInstance.passwordStrength().acceptable).toBeTrue();
   });
 
   it('renders instructions on distinct separate lines in forced recovery mode', async () => {
@@ -172,7 +121,7 @@ describe('LoginComponent', () => {
     const paragraphs = page.querySelectorAll('.recovery-instructions p');
     expect(paragraphs.length).toBeGreaterThanOrEqual(2);
     expect(paragraphs[0].textContent).toContain('temporary password must be replaced');
-    expect(paragraphs[1].textContent).toContain('save your personal recovery PIN');
+    expect(paragraphs[1].textContent).toContain('Choose a new password for future sign-ins.');
     await router.navigateByUrl('/login');
   });
 
