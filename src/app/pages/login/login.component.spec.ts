@@ -66,6 +66,9 @@ describe('LoginComponent', () => {
     const router = TestBed.inject(Router);
     const passwordUpdate = spyOn(component.auth, 'updatePassword').and.resolveTo();
     await router.navigateByUrl('/login/recovery');
+    const recoveryFixture = TestBed.createComponent(LoginComponent);
+    recoveryFixture.detectChanges();
+    component = recoveryFixture.componentInstance;
     expect(component.useRecoveryCode).toBeTrue();
     component.username = 'thosontula+office@gmail.com';
     component.recoveryPassword = component.confirmRecoveryPassword = 'FreshPassword!2026';

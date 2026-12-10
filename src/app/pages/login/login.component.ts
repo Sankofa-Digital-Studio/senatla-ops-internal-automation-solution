@@ -361,6 +361,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   }
 
   private isRecoveryRoute(query: import('@angular/router').ParamMap) {
+    if (this.route.snapshot.routeConfig?.path === 'login/recovery' || query.get('method') === 'code') return true;
     if (this.router.url.split(/[?#]/)[0].endsWith('/recovery')) return true;
     if (query.get('forced') === '1') return true;
     if (query.get('type') === 'recovery') return true;
