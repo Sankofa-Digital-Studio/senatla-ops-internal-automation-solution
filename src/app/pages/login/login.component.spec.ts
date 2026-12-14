@@ -111,7 +111,8 @@ describe('LoginComponent', () => {
     await component.handleLogin();
 
     expect(TestBed.inject(Router).url).toBe('/director');
-    expect(component.auth.isDeveloper()).toBeTrue();
+    expect(component.auth.isDeveloperDirector()).toBeTrue();
+    expect(component.auth.isDeveloper()).toBeFalse();
   });
 
   it('renders the password strength meter and lets password managers fill confirmation', () => {
