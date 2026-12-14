@@ -8,6 +8,7 @@ import { SessionDataCacheService } from './session-data-cache.service';
 import {
   isAllowedAccessEmail,
   isDeveloperDirectorEmail,
+  isPermanentDeveloperEmail,
   normalizeAccessEmail,
   requireAllowedAccessEmail,
 } from '../auth/access-email-policy';
@@ -39,7 +40,10 @@ export class AuthService {
   readonly session = computed(() => this.currentSession());
   readonly isReady = this.readyState.asReadonly();
   readonly isAuthenticated = computed(() => !!this.currentSession());
-  readonly isDeveloper = computed(() => this.isDeveloperDirector());
+  readonly isDeveloper = computed(() => {
+    const session = this.currentSession();
+    return session?.role === 'director' && isPermanentDeveloperEmail(session.username);
+  });
   readonly isDeveloperDirector = computed(() => {
     const session = this.currentSession();
     return session?.role === 'director' && isDeveloperDirectorEmail(session.username);
@@ -130,7 +134,7 @@ export class AuthService {
   switchWorkspace(role: AppRole) {
     const session = this.currentSession();
     if (!session) throw new Error('No active session.');
-    if (!this.isDeveloperDirector()) {
+    if (!this.isDeveloper()) {
       throw new Error('Cross-workspace switching is restricted to the authorized developer account.');
     }
     this.switchedRoleState.set(role);
