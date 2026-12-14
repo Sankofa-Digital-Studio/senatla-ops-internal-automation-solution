@@ -1,0 +1,63 @@
+<section class="mt-4 space-y-4 rounded-xl border border-gray-800 bg-gray-950 p-4" aria-labelledby="workbook-import-title">
+  <div>
+    <h3 id="workbook-import-title" class="text-sm font-bold text-white">Import workforce workbooks</h3>
+    <p class="mt-1 text-xs text-gray-300">Use your existing Excel files. Review employee fields and check medical and training links by company number.</p>
+  </div>
+  <div class="grid gap-3 sm:grid-cols-2">
+    <label class="space-y-1 text-xs text-gray-200">
+      <span>Employee list (.xlsx)</span>
+      <input #roster type="file" accept=".xlsx" [disabled]="busy() || loading()" (change)="clearPreview()" class="block w-full min-w-0 rounded-md border border-gray-700 p-2" />
+    </label>
+    <label class="space-y-1 text-xs text-gray-200">
+      <span>Medical and Training (.xlsx, optional)</span>
+      <input #links type="file" accept=".xlsx" [disabled]="busy() || loading()" (change)="clearPreview()" class="block w-full min-w-0 rounded-md border border-gray-700 p-2" />
+    </label>
+  </div>
+  <p class="text-xs text-gray-300">Workbooks stay in this browser. Saving creates inactive employee profiles with no payroll rate. Medical and training results are for review only.</p>
+  <button type="button" (click)="review(roster.files?.[0], links.files?.[0])" [disabled]="!roster.value || loading() || busy()"
+    class="rounded-lg border border-yellow-500/50 px-3 py-2 text-xs font-bold text-yellow-200 disabled:opacity-50">
+    {{ loading() ? 'Reading workbooks…' : 'Review workbooks' }}
+  </button>
+  @if (message()) {
+    <p role="status" class="text-sm text-yellow-200">{{ message() }}</p>
+  }
+  @if (preview(); as result) {
+    <div class="space-y-2 border-t border-gray-800 pt-3">
+      <p role="status" class="text-sm font-semibold text-white">
+        {{ result.rows.length }} employee rows · {{ readyRows().length }} ready · {{ result.rows.length - readyRows().length }} blocked
+      </p>
+      @if (result.rows.length !== readyRows().length) {
+        <p class="text-xs text-gray-300">Check that the sites exist in Workforce. If start dates are missing, add the confirmed dates under Employment Start Date in the employee list and review it again.</p>
+      }
+      <details class="text-xs text-gray-200" open>
+        <summary class="cursor-pointer py-1 font-semibold">Employee mapping</summary>
+        <ul class="max-h-80 divide-y divide-gray-800 overflow-y-auto" aria-label="Employee rows">
+          @for (row of result.rows; track row.sourceRow) {
+            <li class="space-y-1 py-2">
+              <p class="font-semibold">Row {{ row.sourceRow }} · {{ row.employee.firstName }} {{ row.employee.surname }} ({{ row.employee.companyNumber || 'No company number' }})</p>
+              <p>{{ row.employee.designation || 'No designation' }} · {{ row.siteName || 'No site' }} · Start {{ row.employee.startDate || 'missing' }}</p>
+              @if (result.reports.length) {
+                <p>{{ row.medical }} medical · {{ row.training }} training</p>
+              }
+              @for (error of row.errors; track error) { <p class="text-rose-300">{{ error }}</p> }
+              @for (warning of row.warnings; track warning) { <p class="text-yellow-200">{{ warning }}</p> }
+            </li>
+          }
+        </ul>
+      </details>
+      @for (report of result.reports; track report.name) {
+        <details class="border-t border-gray-800 pt-2 text-xs text-gray-200">
+          <summary class="cursor-pointer py-1 font-semibold">{{ report.name }} · {{ report.matched }} matched · {{ report.unmatched }} unmatched</summary>
+          @if (report.nameOnly) { <p class="py-1">{{ report.nameOnly }} name-only rows skipped.</p> }
+          <ul class="max-h-48 space-y-1 overflow-y-auto">
+            @for (issue of report.issues; track $index) { <li>Row {{ issue.row }} · {{ issue.message }}</li> }
+          </ul>
+        </details>
+      }
+      <button type="button" (click)="save()" [disabled]="!readyRows().length || busy()"
+        class="mt-2 rounded-lg bg-yellow-400 px-3 py-2 text-xs font-bold text-black disabled:opacity-50">
+        {{ busy() ? 'Saving…' : 'Save ' + readyRows().length + ' inactive profiles' }}
+      </button>
+    </div>
+  }
+</section>

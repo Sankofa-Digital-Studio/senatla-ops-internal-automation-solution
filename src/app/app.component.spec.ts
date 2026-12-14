@@ -100,6 +100,16 @@ describe('AppComponent', () => {
     expect(app.showTour()).toBeTrue();
   });
 
+  it('keeps the guide closed until password setup is complete and workspace is open', async () => {
+    app.currentPath.set('/login/recovery?forced=1');
+    await auth.login('thosontula+tag@gmail.com', 'temporary-password');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(auth.requiresPasswordChange()).toBeTrue();
+    expect(app.showTour()).toBeFalse();
+    expect(fixture.nativeElement.querySelector('#tour-title')).toBeNull();
+  });
+
   it('requires the complete Director guide, saves the final preference, and replays from Help', async () => {
     app.currentPath.set('/director');
     const onboarding = TestBed.inject(OnboardingService);

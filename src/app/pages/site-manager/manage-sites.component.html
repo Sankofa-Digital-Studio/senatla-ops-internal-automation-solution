@@ -1,0 +1,74 @@
+<div class="mx-auto max-w-2xl space-y-5 px-4 py-6 text-slate-900">
+  <header class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-black">Manage sites</h1>
+      <p class="mt-1 text-sm text-slate-700">New sites are assigned to you. You can edit the name and location of your assigned sites.</p>
+    </div>
+    <a routerLink="/site-manager" class="inline-flex min-h-11 items-center font-semibold underline">Back to shift</a>
+  </header>
+  @if (!available) {
+    <p role="status">Site management requires a live Senatla connection.</p>
+  } @else {
+    <div class="flex flex-wrap gap-2">
+      <button type="button" [disabled]="busy() || !!draft() || !!archiveTarget()" (click)="start()" class="min-h-11 rounded-lg bg-slate-950 px-4 font-semibold text-white disabled:opacity-60">New site</button>
+      @if (error()) {
+        <button type="button" [disabled]="busy() || !!draft() || !!archiveTarget()" (click)="load()" class="min-h-11 rounded-lg border px-4">Refresh sites</button>
+      }
+    </div>
+    @if (busy()) { <p role="status">Working…</p> }
+    @if (notice()) { <p role="status" class="text-emerald-900">{{ notice() }}</p> }
+    @if (error()) { <p role="alert" class="text-red-800">{{ error() }}</p> }
+
+    @if (draft(); as form) {
+      <form (ngSubmit)="save()" class="grid gap-3 rounded-xl border border-slate-200 bg-white p-4">
+        <h2 class="text-lg font-bold">{{ form.existing ? 'Edit site' : 'New site' }}</h2>
+        <label class="grid gap-1 font-semibold">Site name
+          <input name="siteName" [(ngModel)]="form.name" required maxlength="100" class="min-h-11 rounded-lg border border-slate-400 px-3 font-normal">
+        </label>
+        <label class="grid gap-1 font-semibold">Location
+          <input name="location" [(ngModel)]="form.location" required maxlength="200" class="min-h-11 rounded-lg border border-slate-400 px-3 font-normal">
+        </label>
+        <div class="flex flex-wrap gap-2">
+          <button type="submit" [disabled]="busy() || !form.name.trim() || !form.location.trim()" class="min-h-11 rounded-lg bg-slate-950 px-4 font-semibold text-white disabled:opacity-60">Save site</button>
+          <button type="button" [disabled]="busy()" (click)="draft.set(null); error.set('')" class="min-h-11 rounded-lg border px-4">Cancel</button>
+        </div>
+      </form>
+    }
+
+    @if (archiveTarget(); as target) {
+      <section class="space-y-3 rounded-xl border border-amber-400 bg-amber-50 p-4" aria-labelledby="archive-site-heading">
+        <h2 id="archive-site-heading" class="text-lg font-bold">Archive {{ target.name }}?</h2>
+        <p>Archiving closes the site to new shifts and keeps its history available. Office Admin can restore it.</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" [disabled]="busy()" (click)="archive()" class="min-h-11 rounded-lg bg-slate-950 px-4 font-semibold text-white disabled:opacity-60">Archive site</button>
+          <button type="button" [disabled]="busy()" (click)="archiveTarget.set(null); error.set('')" class="min-h-11 rounded-lg border px-4">Cancel</button>
+        </div>
+      </section>
+    }
+
+    <section class="space-y-2" aria-labelledby="active-sites-heading">
+      <h2 id="active-sites-heading" class="text-lg font-bold">Active sites</h2>
+      @for (site of activeSites(); track site.id) {
+        <article class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-4">
+          <div><h3 class="font-bold">{{ site.name }}</h3><p class="text-sm text-slate-700">{{ site.location }}</p></div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" [disabled]="busy() || !!draft() || !!archiveTarget()" (click)="start(site)" class="min-h-11 rounded-lg border px-3">Edit</button>
+            @if (canOfferArchive(site)) {
+              <button type="button" [disabled]="busy() || !!draft() || !!archiveTarget()" (click)="confirmArchive(site)" class="min-h-11 rounded-lg border px-3">Archive</button>
+            }
+          </div>
+        </article>
+      } @empty {
+        @if (!busy() && !error()) { <p>You have no active assigned sites.</p> }
+      }
+    </section>
+    @if (archivedSites().length) {
+      <details class="rounded-xl border border-slate-200 bg-white p-4">
+        <summary class="cursor-pointer font-bold">Archived sites</summary>
+        <ul class="mt-2 space-y-1">
+          @for (site of archivedSites(); track site.id) { <li>{{ site.name }} · {{ site.location }}</li> }
+        </ul>
+      </details>
+    }
+  }
+</div>
