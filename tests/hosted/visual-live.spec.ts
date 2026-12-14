@@ -81,15 +81,14 @@ test.describe('Live Visual Testing Suite', () => {
 
   test('Visual Test 4: Password strength meter', async ({ page }, testInfo) => {
     const projectName = testInfo.project.name;
-    await page.goto('/login/recovery?mock_user=maggie%40senatlatrading.com', { waitUntil: 'networkidle' });
+    await page.goto('/login/recovery', { waitUntil: 'networkidle' });
 
     // Verify recovery mode heading and inputs
     const newPwdInput = page.locator('#recovery-password');
     await expect(newPwdInput).toBeVisible();
 
-    // A recovery-link visit shows the strength meter without a separate code field.
     const codeField = page.locator('#recovery-code');
-    await expect(codeField).not.toBeAttached();
+    await expect(codeField).toBeVisible();
     await expect(page.getByText('0% (Weak)')).toBeVisible();
 
     // Save initial state screenshot
@@ -100,8 +99,7 @@ test.describe('Live Visual Testing Suite', () => {
     // State 1: Invalid password due to adjacent constraints (MYPASSw0RD#)
     await newPwdInput.fill('MYPASSw0RD#');
     await expect(page.getByText(/cannot appear next to each other/i)).toBeVisible();
-    // A recovery link supplies its own authentication.
-    await expect(codeField).not.toBeAttached();
+    await expect(codeField).toBeVisible();
 
     const invalidScreenshot = path.join(screenshotDir, `04-recovery-invalid-adjacent-${projectName}.png`);
     await page.screenshot({ path: invalidScreenshot, fullPage: true });
@@ -115,19 +113,18 @@ test.describe('Live Visual Testing Suite', () => {
     const progressBar = page.locator('[role="progressbar"] > div');
     await expect(progressBar).toHaveClass(/bg-amber-400/);
 
-    // Recovery PIN field must now be dynamically REVEALED into view!
-    await expect(codeField).not.toBeAttached();
-    await expect(page.getByText('4-5 Digit Recovery PIN')).toBeVisible();
+    await expect(codeField).toBeVisible();
+    await expect(page.getByText('4-5 Digit Recovery PIN')).toHaveCount(0);
 
-    const amberRevealedScreenshot = path.join(screenshotDir, `04-recovery-amber-pin-revealed-${projectName}.png`);
-    await page.screenshot({ path: amberRevealedScreenshot, fullPage: true });
-    expect(fs.existsSync(amberRevealedScreenshot)).toBe(true);
+    const amberScreenshot = path.join(screenshotDir, `04-recovery-amber-${projectName}.png`);
+    await page.screenshot({ path: amberScreenshot, fullPage: true });
+    expect(fs.existsSync(amberScreenshot)).toBe(true);
 
     // State 3: High entropy password reaching Green (100%)
     await newPwdInput.fill('theSusp3k_t#SuperLong2026!');
     await expect(page.getByText(/100% \(Acceptable · Strong\)/i)).toBeVisible();
     await expect(progressBar).toHaveClass(/bg-lime-300/);
-    await expect(codeField).not.toBeAttached();
+    await expect(codeField).toBeVisible();
 
     const greenScreenshot = path.join(screenshotDir, `04-recovery-green-100-${projectName}.png`);
     await page.screenshot({ path: greenScreenshot, fullPage: true });

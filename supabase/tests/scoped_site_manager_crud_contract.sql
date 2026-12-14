@@ -45,7 +45,7 @@ insert into public.manager_shift_snapshots (id, site_id, work_date) values
   ('e4400000-0000-4000-8000-000000000002', 'e4200000-0000-4000-8000-000000000002', '2026-12-05');
 select lives_ok($$select public.set_manager_shift_status_v1('e4400000-0000-4000-8000-000000000002', 'submitted')$$,
   'manager submits a handover at the active shared site');
-select lives_ok($$select public.manage_assigned_site('archive','e4200000-0000-4000-8000-000000000001',null,null)$$$,'manager can archive own sole-managed site');
+select lives_ok($$select public.manage_assigned_site('archive','e4200000-0000-4000-8000-000000000001',null,null)$$,'manager can archive own sole-managed site');
 select is((select is_active from public.sites where id='e4200000-0000-4000-8000-000000000001'),false,'archive preserves the inactive row');
 
 -- Keep the same authenticated role and JWT across the sole-site archive.
