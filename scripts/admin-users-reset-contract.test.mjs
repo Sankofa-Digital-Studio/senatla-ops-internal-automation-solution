@@ -6,6 +6,7 @@ function createResponse() {
   return {
     statusCode: 200,
     jsonBody: undefined,
+    setHeader() {},
     status(code) {
       this.statusCode = code;
       return this;
@@ -33,6 +34,7 @@ function createClientDouble({
 } = {}) {
   const state = {
     resetCalls: [],
+    codeCalls: [],
     inviteCalls: [],
     authActivityEvents: [],
     lastProfileLookup: null,
@@ -51,6 +53,11 @@ function createClientDouble({
         return resetError ? { error: resetError } : { error: null };
       },
       admin: {
+        getUserById: async () => ({ data: { user: { id: targetProfile.id, email: targetProfile.username } }, error: null }),
+        generateLink: async (payload) => {
+          state.codeCalls.push(payload);
+          return { data: { user: { id: targetProfile.id }, properties: { hashed_token: 'a'.repeat(56) } }, error: null };
+        },
         inviteUserByEmail: async (email) => {
           state.inviteCalls.push(email);
           return { data: { user: { id: 'invited-1', created_at: '2026-08-30T00:00:00.000Z' } }, error: null };
@@ -882,4 +889,33 @@ test('admin activate re-enables the target account and records the lifecycle aud
   ]);
   assert.equal(state.authActivityEvents.length, 1);
   assert.equal(state.authActivityEvents[0].event_type, 'account_activated');
+});
+
+test('the named super-user can issue a one-time recovery code without email', async () => {
+  process.env.SENATLA_SUPABASE_URL = 'https://project.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-key';
+  const { client, state } = createClientDouble({
+    authUser: { id: 'admin-1', email: 'thosontula+tag@gmail.com' },
+    adminProfile: { role: 'director', is_active: true, organization_id: 'org-1' },
+  });
+  const res = createResponse();
+  await buildAdminUsersHandler({ createAdminClient: () => client })({
+    method: 'PATCH', headers: { authorization: 'Bearer valid-token' },
+    body: { action: 'issue_recovery_code', userId: 'user-2' },
+  }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.jsonBody.recoveryCode, 'a'.repeat(56));
+  assert.deepEqual(state.codeCalls, [{ type: 'recovery', email: 'worker@senatlatrading.com' }]);
+  assert.deepEqual(state.resetCalls, []);
+});
+
+test('office staff cannot generate a bearer recovery code', async () => {
+  const { client, state } = createClientDouble();
+  const res = createResponse();
+  await buildAdminUsersHandler({ createAdminClient: () => client })({
+    method: 'PATCH', headers: { authorization: 'Bearer valid-token' },
+    body: { action: 'issue_recovery_code', userId: 'user-2' },
+  }, res);
+  assert.equal(res.statusCode, 403);
+  assert.deepEqual(state.codeCalls, []);
 });
