@@ -160,7 +160,7 @@
               <div class="flex items-start justify-between gap-2">
                 <div>
                   <div class="flex items-center gap-2">
-                    <p class="font-semibold text-white">{{ emp.surname }}, {{ emp.firstName }}</p>
+                    <p class="font-semibold text-white">{{ directoryName(emp) || 'Name unavailable' }}</p>
                     <app-erp-status-badge
                       [label]="emp.employmentStatus || 'active'"
                       [variant]="statusVariant(emp.employmentStatus)"

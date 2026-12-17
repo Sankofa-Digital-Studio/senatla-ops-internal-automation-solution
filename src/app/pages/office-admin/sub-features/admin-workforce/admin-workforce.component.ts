@@ -70,6 +70,10 @@ export class AdminWorkforceComponent {
     earPlugs: true,
   };
 
+  directoryName(employee: { surname?: string; firstName?: string }): string {
+    return [employee.surname?.trim(), employee.firstName?.trim()].filter(Boolean).join(', ');
+  }
+
   // Filtered employees computed
   readonly filteredEmployees = computed(() => {
     const term = this.searchTerm().trim().toLowerCase();
@@ -78,9 +82,9 @@ export class AdminWorkforceComponent {
     return this.service.employees().filter((emp) => {
       const matchSearch =
         !term ||
-        emp.firstName.toLowerCase().includes(term) ||
-        emp.surname.toLowerCase().includes(term) ||
-        emp.idNumber.toLowerCase().includes(term);
+        String(emp.firstName ?? '').toLowerCase().includes(term) ||
+        String(emp.surname ?? '').toLowerCase().includes(term) ||
+        String(emp.idNumber ?? '').toLowerCase().includes(term);
       const matchSite = !site || emp.siteId === site;
       const matchScope = !scope || this.siteScope(emp.siteId) === scope;
       return matchSearch && matchSite && matchScope;

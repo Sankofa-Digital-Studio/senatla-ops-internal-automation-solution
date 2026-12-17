@@ -1658,7 +1658,11 @@ export class OfficeAdminService {
     return header + rows;
   }
 
-  maskIdNumber(idNumber: string) {
+  maskIdNumber(idNumber: unknown): string {
+    if (typeof idNumber === 'number' && Number.isSafeInteger(idNumber)) {
+      return this.maskIdNumber(String(idNumber));
+    }
+    if (typeof idNumber !== 'string' || !idNumber.trim()) return 'Unavailable';
     const trimmed = idNumber.trim();
     if (/^UAT-EMP-\d{4,}$/i.test(trimmed)) return trimmed;
     if (trimmed.length <= 4) return trimmed;
@@ -2232,8 +2236,8 @@ export class OfficeAdminService {
   private findDuplicateIds() {
     const counts = new Map<string, number>();
     for (const employee of this.employees()) {
-      if (!employee.idNumber) continue;
-      counts.set(employee.idNumber, (counts.get(employee.idNumber) || 0) + 1);
+      const id = String(employee.idNumber ?? '').trim();
+      if (id) counts.set(id, (counts.get(id) || 0) + 1);
     }
     return [...counts.entries()].filter(([, count]) => count > 1).map(([id]) => id);
   }
