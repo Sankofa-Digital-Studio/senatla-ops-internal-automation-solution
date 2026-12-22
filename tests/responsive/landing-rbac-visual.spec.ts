@@ -2,7 +2,7 @@ import { expect, test } from 'playwright/test';
 
 test.describe('Landing page RBAC visual coverage', () => {
   test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(!['mobile', 'desktop'].includes(testInfo.project.name), 'Focused mobile and desktop RBAC coverage');
+    test.skip(!testInfo.project.name.startsWith('mobile') && testInfo.project.name !== 'desktop', 'Focused mobile and desktop RBAC coverage');
     await page.goto('/landing', { waitUntil: 'networkidle' });
   });
 
@@ -31,7 +31,7 @@ test.describe('Landing page RBAC visual coverage', () => {
       expect(card.x + card.width).toBeLessThanOrEqual(sectionBox!.x + sectionBox!.width + 1);
     }
 
-    if (testInfo.project.name === 'mobile') {
+    if (testInfo.project.name.startsWith('mobile')) {
       expect(layout[1].y).toBeGreaterThan(layout[0].y);
       expect(layout[2].y).toBeGreaterThan(layout[1].y);
       expect(layout[0].width).toBeGreaterThan(viewport!.width * 0.75);
@@ -79,7 +79,7 @@ test.describe('Landing page RBAC visual coverage', () => {
     const visibleNavigation = page.locator('nav:visible').filter({ has: page.getByRole('link', { name: 'RBAC' }) }).first();
     const rbacLink = visibleNavigation.getByRole('link', { name: 'RBAC' });
 
-    if (testInfo.project.name === 'mobile') {
+    if (testInfo.project.name.startsWith('mobile')) {
       await page.getByRole('button', { name: 'Open navigation menu' }).click();
       await expect(rbacLink).toBeVisible();
     } else {

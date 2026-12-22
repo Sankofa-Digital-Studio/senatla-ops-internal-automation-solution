@@ -5,7 +5,7 @@ import ExcelJS from 'exceljs';
 import { RESPONSIVE_TEST_ACCOUNTS, RESPONSIVE_TEST_PASSWORD } from './accounts';
 
 test('Director builds, previews and downloads a proposal on mobile and desktop', async ({ page }, testInfo) => {
-  test.skip(!['mobile', 'desktop'].includes(testInfo.project.name), 'Focused mobile and desktop proposal journey');
+  test.skip(!testInfo.project.name.startsWith('mobile') && testInfo.project.name !== 'desktop', 'Focused mobile and desktop proposal journey');
   test.setTimeout(120_000);
   const supabaseUrl = process.env.SENATLA_SUPABASE_URL || 'http://127.0.0.1:54321';
   const anonKey = process.env.SENATLA_SUPABASE_ANON_KEY;

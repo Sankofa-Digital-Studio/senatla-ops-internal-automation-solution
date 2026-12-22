@@ -3,7 +3,7 @@ import { expect, test } from 'playwright/test';
 import { RESPONSIVE_TEST_ACCOUNTS, RESPONSIVE_TEST_PASSWORD } from './accounts';
 
 test('Director fleet telemetry keeps primary and secondary scan hierarchy', async ({ page }, testInfo) => {
-  test.skip(!['mobile', 'desktop'].includes(testInfo.project.name), 'Focused mobile and desktop telemetry journey');
+  test.skip(!testInfo.project.name.startsWith('mobile') && testInfo.project.name !== 'desktop', 'Focused mobile and desktop telemetry journey');
   test.setTimeout(120_000);
 
   const supabaseUrl = process.env.SENATLA_SUPABASE_URL || 'http://127.0.0.1:54321';
