@@ -13,3 +13,26 @@
 .login-checkbox { display:flex; align-items:center; gap:.75rem; min-height:2.75rem; cursor:pointer; }
 .login-checkbox input { width:1.25rem; height:1.25rem; min-width:1.25rem; accent-color:#bef264; }
 .login-checkbox span { font-size:.875rem; color:#cbd5e1; }
+
+.access-nav {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  background: #020617;
+  padding: 4px;
+  border-radius: 1rem;
+}
+.access-nav a, .login-shell form + div button, .login-shell form + div a {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  font-size: .875rem;
+}
+.access-nav a { border-radius: .75rem; font-weight: 600; color: #cbd5e1; }
+.access-nav a[aria-current] { color: #bef264; background: #1e293b; }
+.login-shell :is(a,button,input):focus-visible { outline: 2px solid #bef264; outline-offset: 2px; }
+.login-shell input:not([type=checkbox]) { font-size: 1rem; }
+@media (max-width: 400px) {
+  .login-shell { padding: .75rem; }
+  .login-shell .space-y-6 { padding: 1rem; }
+}
