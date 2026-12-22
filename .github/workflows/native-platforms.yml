@@ -117,7 +117,7 @@ jobs:
   ios-simulator:
     needs: changes
     if: needs.changes.outputs.native == 'true'
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
