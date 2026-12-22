@@ -1,3 +1,4 @@
+import { RouterTestingHarness } from '@angular/router/testing';
 import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { resetTestStorage, TEST_APP_PROVIDERS } from '../../test-providers';
@@ -34,7 +35,7 @@ describe('LoginComponent', () => {
   });
 
   it('uses the production login hint', () => {
-    expect(component.modeHint).toBe('Secure access portal · Email and password only');
+    expect(component.modeHint).toContain('work email');
   });
 
   it('rejects legacy recovery PINs without calling the authentication provider', async () => {
@@ -77,6 +78,21 @@ describe('LoginComponent', () => {
 
     expect(passwordUpdate).not.toHaveBeenCalled();
     expect(component.errorMsg).toContain('one-time recovery code');
+  });
+
+  it('activates a provisioned account without offering role selection', async () => {
+    const harness = await RouterTestingHarness.create();
+    const setup = await harness.navigateByUrl('/register', LoginComponent);
+    expect(harness.routeNativeElement?.textContent).toContain('Temporary password');
+    expect(harness.routeNativeElement?.textContent).toContain('Continue setup');
+    expect(harness.routeNativeElement?.querySelector('select')).toBeNull();
+    setup.username = 'thosontula+temporary@gmail.com';
+    setup.password = 'temporary-password';
+    await setup.handleLogin();
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/login/recovery?forced=1');
+    expect(harness.routeNativeElement?.querySelector('#recovery-password')).not.toBeNull();
+    expect(harness.routeNativeElement?.querySelector('.access-nav')).toBeNull();
   });
 
   it('routes temporary-password users into the forced password form', async () => {
@@ -152,6 +168,14 @@ describe('LoginComponent', () => {
     expect(page.textContent).not.toContain('Google');
     expect(page.textContent).not.toContain('One-Click Demo');
     expect(page.textContent).not.toContain('Choose Your Operational Role');
-    expect(links).not.toContain('/register');
+    expect(links).toContain('/register');
+    expect(page.querySelector('input[autocomplete="current-password"]')).not.toBeNull();
+  });
+
+  it('stops incomplete submissions before loading the workspace', async () => {
+    component.username = 'example@senatlatrading.com';
+    await component.handleLogin();
+    expect(component.errorMsg).toBe('Enter your password.');
+    expect(component.isFetchingResources).toBeFalse();
   });
 });

@@ -30,6 +30,10 @@ export class LoginComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   private routeSubscription?: Subscription;
 
+  get activating(): boolean {
+    return !this.recoveryMode && this.route.snapshot?.routeConfig?.path === 'register';
+  }
+
   username = '';
   password = '';
   recoveryPassword = '';
@@ -91,7 +95,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   }
 
   get modeHint() {
-    return 'Secure access portal · Email and password only';
+    return this.activating ? 'Set up your work account' : 'Use the work email assigned by your office.';
   }
 
   get wizardFeatures(): OnboardingFeature[] {
@@ -168,6 +172,11 @@ export class LoginComponent implements OnInit, OnDestroy {
     if (this.isSubmitting) return;
 
     this.errorMsg = '';
+    this.username = this.username.trim();
+    if (!this.username || !this.password) {
+      this.errorMsg = !this.username ? 'Please enter your work email.' : 'Enter your password.';
+      return;
+    }
     this.isSubmitting = true;
     this.isFetchingResources = true;
 
@@ -202,7 +211,7 @@ export class LoginComponent implements OnInit, OnDestroy {
         return;
       }
 
-      this.errorMsg = 'Access denied. Account not recognized or not provisioned for Senatla Operations.';
+      this.errorMsg = 'Check your work email and password. If you need access, contact your office administrator.';
     } catch (error) {
       const authError = error as AuthRequestError;
       const reference = authError?.status ? ` Reference: AUTH-${authError.status}.` : '';

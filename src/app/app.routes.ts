@@ -13,7 +13,7 @@ export const routes: Routes = [
   },
   {
     path: 'register',
-    redirectTo: 'login',
+    loadComponent: () => import('./pages/login/login.component').then((m) => m.LoginComponent),
   },
   {
     path: 'login',

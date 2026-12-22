@@ -1,0 +1,9 @@
+{
+  "name": "@senatla/glob-compat",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.cjs",
+  "peerDependencies": {
+    "glob-modern": "14.0.7"
+  }
+}
