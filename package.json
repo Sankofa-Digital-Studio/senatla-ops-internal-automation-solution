@@ -66,13 +66,13 @@
     "@capacitor/ios": "8.6.3",
     "@supabase/supabase-js": "2.119.0",
     "exceljs": "^4.4.0",
+    "glob": "file:tools/glob-compat",
+    "glob-modern": "npm:glob@14.0.7",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
-    "zone.js": "~0.16.3",
-    "glob": "file:tools/glob-compat",
-    "glob-modern": "npm:glob@14.0.7"
+    "zone.js": "~0.16.3"
   },
   "devDependencies": {
     "@angular-eslint/builder": "^22.0.0",
@@ -123,6 +123,7 @@
     "unzipper": "^0.12.5",
     "css-what": "^8.0.1",
     "minimatch@11": "^11.0.10",
-    "dompurify": "^3.5.1"
+    "dompurify": "^3.5.1",
+    "plist": "5.0.1"
   }
 }

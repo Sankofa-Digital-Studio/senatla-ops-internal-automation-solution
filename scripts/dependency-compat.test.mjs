@@ -38,3 +38,14 @@ test('Karma cleanup can distinguish paths from wildcard patterns', () => {
   assert.equal(glob.hasMagic('files/*.js'), true);
   assert.equal(glob.hasMagic('files/plain.js'), false);
 });
+
+test('Capacitor and native-run round-trip XML property lists through their resolved parser', () => {
+  const data = { name: 'Synthetic & test', enabled: true, values: ['001', 2] };
+  for (const consumer of ['@capacitor/cli', 'native-run']) {
+    const local = createRequire(require.resolve(consumer + '/package.json'));
+    const plist = local('plist');
+    assert.deepEqual(plist.parse(plist.build(data)), data);
+  }
+  const simple = require('simple-plist');
+  assert.deepEqual(simple.parse(simple.stringify(data)), data);
+});

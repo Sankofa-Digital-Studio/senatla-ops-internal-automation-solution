@@ -28,7 +28,8 @@ function legacyGlob(pattern, options, callback) {
   }
   if (options?.sync) return sync(pattern, options);
   const result = glob(pattern, optionsFor(pattern, options)).then(legacyPaths);
-  return callback ? result.then(files => callback(null, files), callback) : result;
+  if (!callback) return result;
+  result.then(files => callback(null, files), callback);
 }
 
 class Glob {
