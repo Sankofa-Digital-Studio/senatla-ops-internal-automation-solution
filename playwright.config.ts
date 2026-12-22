@@ -1,8 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { defineConfig } from 'playwright/test';
+import { assertIsolatedSupabaseUrl } from './scripts/isolated-supabase-url.mjs';
 
 const viewports = [
   { name: 'mobile', width: 360, height: 800 },
+  { name: 'mobile-390', width: 390, height: 844 },
+  { name: 'mobile-firefox', width: 390, height: 844, browserName: 'firefox' as const },
+  { name: 'mobile-webkit', width: 390, height: 844, browserName: 'webkit' as const },
   { name: 'tablet', width: 768, height: 1024 },
   { name: 'mini-pc', width: 1024, height: 768 },
   { name: 'laptop', width: 1366, height: 768 },
@@ -11,6 +15,7 @@ const viewports = [
 ];
 
 const responsiveSupabaseEnv = resolveResponsiveSupabaseEnv();
+assertIsolatedSupabaseUrl(responsiveSupabaseEnv.SENATLA_SUPABASE_URL);
 process.env.SENATLA_API_MODE = 'supabase';
 process.env.SENATLA_SUPABASE_URL = responsiveSupabaseEnv.SENATLA_SUPABASE_URL;
 process.env.SENATLA_SUPABASE_ANON_KEY = responsiveSupabaseEnv.SENATLA_SUPABASE_ANON_KEY;
@@ -23,14 +28,20 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   retries: process.env.CI ? 1 : 0,
-  reporter: [['list'], ['html', { outputFolder: 'output/playwright/report', open: 'never' }]],
+  forbidOnly: Boolean(process.env.CI),
+  // The role-specific fixtures share one isolated local database. Serial CI
+  // workers prevent cross-project mutation races as browser coverage expands.
+  workers: process.env.CI ? 1 : undefined,
+  reporter: [['list'], ['html', { outputFolder: 'output/playwright/report', open: 'never' }], ['json', { outputFile: 'output/playwright/results.json' }]],
   use: {
     baseURL: 'http://127.0.0.1:4173',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
     video: 'retain-on-failure',
   },
-  projects: viewports.map(({ name, width, height }) => ({ name, use: { viewport: { width, height } } })),
+  projects: viewports.map(({ name, width, height, browserName }) => ({
+    name, use: { browserName: browserName ?? 'chromium', viewport: { width, height } },
+  })),
   webServer: {
     command: 'npm run start -- --host 127.0.0.1 --port 4173',
     url: 'http://127.0.0.1:4173/login',

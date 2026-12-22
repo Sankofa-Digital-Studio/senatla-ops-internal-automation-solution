@@ -61,7 +61,7 @@ test('Site Manager delivery status renders without exposing other sites', async 
     const { x, y, width, height } = node.getBoundingClientRect();
     return { x, y, width, height };
   }));
-  if (testInfo.project.name === 'mobile') {
+  if (testInfo.project.name.startsWith('mobile')) {
     for (const [index, card] of positions.entries()) {
       expect(card.x).toBe(positions[0].x);
       expect(card.width).toBe(positions[0].width);
@@ -104,7 +104,7 @@ test('Director review is actual-only, keyboard reachable, and uses document scro
 });
 
 test('Director can page to an older pending approval without horizontal scrolling', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'mobile', 'This test verifies the 360px mobile queue.');
+  test.skip(!testInfo.project.name.startsWith('mobile'), 'Focused mobile queue coverage at 360px and 390px.');
   const pending = (id: string, name: string) => ({
     id, request_type: 'asset_disposal', status: 'pending', payload: {},
     requested_by: 'fixture-office', requested_by_name: name, created_at: '2026-11-30T12:00:00Z',
