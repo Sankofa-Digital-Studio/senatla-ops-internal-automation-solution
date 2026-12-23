@@ -70,6 +70,10 @@ export class AdminWorkforceComponent {
     earPlugs: true,
   };
 
+  directoryName(employee: { surname?: string; firstName?: string }): string {
+    return [employee.surname?.trim(), employee.firstName?.trim()].filter(Boolean).join(', ');
+  }
+
   // Filtered employees computed
   readonly filteredEmployees = computed(() => {
     const term = this.searchTerm().trim().toLowerCase();
@@ -78,9 +82,9 @@ export class AdminWorkforceComponent {
     return this.service.employees().filter((emp) => {
       const matchSearch =
         !term ||
-        emp.firstName.toLowerCase().includes(term) ||
-        emp.surname.toLowerCase().includes(term) ||
-        emp.idNumber.toLowerCase().includes(term);
+        String(emp.firstName ?? '').toLowerCase().includes(term) ||
+        String(emp.surname ?? '').toLowerCase().includes(term) ||
+        String(emp.idNumber ?? '').toLowerCase().includes(term);
       const matchSite = !site || emp.siteId === site;
       const matchScope = !scope || this.siteScope(emp.siteId) === scope;
       return matchSearch && matchSite && matchScope;
@@ -112,6 +116,31 @@ export class AdminWorkforceComponent {
     if (!emp) return [];
     return this.service.ppeIssues().filter((p) => p.employeeId === emp.id);
   });
+
+  readonly missingStartDates = computed(() => this.service.employees().filter((employee) => !employee.startDate));
+  readonly editingStartDateFor = signal<Employee | null>(null);
+  startDateDraft = '';
+
+  openStartDateTask(employee: Employee) {
+    this.startDateDraft = '';
+    this.feedback.set('');
+    this.editingStartDateFor.set(employee);
+  }
+
+  async saveStartDateTask() {
+    const employee = this.editingStartDateFor();
+    if (!employee || this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.service.completeEmployeeStartDate(employee.id, this.startDateDraft);
+      this.editingStartDateFor.set(null);
+      this.feedback.set('Employment start date saved.');
+    } catch (error) {
+      this.feedback.set(error instanceof Error ? error.message : 'The start date could not be saved.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
 
   statusVariant(status: EmploymentStatus | string | undefined): ErpStatusVariant {
     switch (status) {

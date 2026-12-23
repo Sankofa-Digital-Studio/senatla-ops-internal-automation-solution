@@ -5,6 +5,16 @@
     </div>
   }
 
+  @if (recoveryCode(); as code) {
+    <div class="rounded-xl border border-yellow-700 p-3">
+      <label class="block text-sm">
+        One-time recovery code
+        <input [value]="code" readonly autocomplete="off" class="mt-2 w-full rounded border border-gray-700 bg-gray-950 p-2 font-mono text-xs">
+      </label>
+      <button type="button" (click)="recoveryCode.set('')" class="mt-2 rounded border border-gray-700 px-3 py-2 text-sm">Hide code</button>
+    </div>
+  }
+
   <div class="grid gap-4 lg:grid-cols-[0.85fr_1.15fr]">
     <!-- Invite Form -->
     <div class="rounded-2xl border border-gray-800 bg-gray-900 p-4">
@@ -85,6 +95,11 @@
                   >
                     Reset
                   </button>
+                  @if (auth.isDeveloperDirector() && user.isActive) {
+                    <button type="button" (click)="issueRecoveryCode(user)" [disabled]="busy()" class="rounded-lg border border-yellow-700 px-3 py-2 text-xs font-bold text-yellow-200">
+                      Issue recovery code
+                    </button>
+                  }
                   @if (user.isActive) {
                     <button
                       type="button"

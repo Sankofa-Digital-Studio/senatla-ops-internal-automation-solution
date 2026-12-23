@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
-import { AuthChangeEvent, Session } from '@supabase/supabase-js';
+import { Injectable, inject } from '@angular/core';
+import { AuthChangeEvent, Session, createClient } from '@supabase/supabase-js';
+import { RUNTIME_CONFIG } from '../config/runtime-config';
 import { AppRole, AuthSession } from '../models/app.models';
 import { upstreamSessionExpiry } from '../auth/session-policy';
 import { isAllowedAccessEmail, normalizeAccessEmail, requireAllowedAccessEmail } from '../auth/access-email-policy';
@@ -21,6 +22,7 @@ type SiteAccessRow = {
 @Injectable()
 export class SupabaseAuthGateway implements AuthGateway {
   private readonly supabase = injectSupabaseClient();
+  private readonly config = inject(RUNTIME_CONFIG);
   private authSubscriptionStarted = false;
   private readonly listeners = new Set<(session: AuthSession | null) => void>();
 
@@ -64,41 +66,75 @@ export class SupabaseAuthGateway implements AuthGateway {
     return { message: `Password recovery email requested for ${normalizedEmail}.` };
   }
 
-  async updatePassword(nextPassword: string): Promise<void> {
-    const current = await this.supabase.auth.getUser();
-    if (current.error || !current.data.user) {
-      throw new Error('Sign in again to change your password.');
-    }
-
-    const forcedSetup = current.data.user.app_metadata?.['must_change_password'] === true;
-    if (forcedSetup) {
-      const { error } = await this.supabase.rpc('complete_own_password_setup', { step: 'prepare' });
-      if (error) throw new Error('Password setup could not start. Try again.');
-    }
-
-    const { error } = await this.supabase.auth.updateUser({ password: nextPassword });
-    if (error) throw error;
-    if (!forcedSetup) return;
-
-    const completion = await this.supabase.rpc('complete_own_password_setup', { step: 'finish' });
-    if (completion.error) {
-      throw new Error('Your password changed. Sign in with the new password to finish account setup.');
-    }
-    const { error: refreshError } = await this.supabase.auth.refreshSession();
-    if (refreshError) throw new Error('Password changed. Sign in again to refresh account access.');
+  async hasVerifiedRecoverySession() {
+    const { data, error } = await this.supabase.auth.getClaims();
+    return !error && (data?.claims.amr?.some((entry) => {
+      const method = typeof entry === 'string' ? entry : entry.method;
+      return method === 'recovery' || method === 'otp';
+    }) ?? false);
   }
 
-  async saveRecoveryPin(pin: string): Promise<boolean> {
-    const { data, error } = await this.supabase.auth.getSession();
-    const token = data.session?.access_token;
-    if (error || !token) return false;
-    const response = await fetch('/api/auth/recovery-pin?action=set-pin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ pin }),
-      signal: AbortSignal.timeout(3000),
+  async updatePassword(nextPassword: string, _usernameHint?: string, currentPassword?: string): Promise<void> {
+    const { data: sessionData, error: sessionError } = await this.supabase.auth.getSession();
+    const session = sessionData.session;
+    if (sessionError || !session) throw new Error('Sign in again to change your password.');
+    if (session.user.app_metadata?.['must_change_password'] === true) {
+      await this.completeForcedChange(session.access_token, nextPassword);
+      return;
+    }
+    if (currentPassword === undefined && !await this.hasVerifiedRecoverySession()) {
+      throw new Error('A verified recovery session is required.');
+    }
+    if (currentPassword !== undefined) {
+      const email = session.user.email;
+      if (!email || !currentPassword) throw new Error('Enter your current password.');
+      const verificationClient = this.createTransientAuthClient();
+      const { data, error } = await verificationClient.auth.signInWithPassword({ email, password: currentPassword });
+      if (data.session) await verificationClient.auth.signOut({ scope: 'local' });
+      if (error || data.user?.id !== session.user.id) {
+        throw new Error('The current password could not be verified.');
+      }
+    }
+    const { error } = await this.supabase.auth.updateUser({ password: nextPassword, current_password: currentPassword });
+    if (error) throw error;
+  }
+
+  async recoverPassword(email: string, code: string, nextPassword: string): Promise<void> {
+    const client = this.createTransientAuthClient();
+    const { data, error } = await client.auth.verifyOtp({ token_hash: code, type: 'recovery' });
+    if (error || !data.session) throw new Error('The recovery code is invalid, expired, or already used.');
+
+    try {
+      if (normalizeAccessEmail(data.user?.email || '') !== email) {
+        throw new Error('The recovery code is invalid, expired, or already used.');
+      }
+      if (data.user?.app_metadata?.['must_change_password'] === true) {
+        await this.completeForcedChange(data.session.access_token, nextPassword);
+      } else {
+        const result = await client.auth.updateUser({ password: nextPassword });
+        if (result.error) throw result.error;
+      }
+    } finally {
+      await client.auth.signOut({ scope: 'local' });
+    }
+  }
+
+  private createTransientAuthClient() {
+    return createClient(this.config.api.supabaseUrl!, this.config.api.supabaseAnonKey!, {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
     });
-    return response.ok;
+  }
+
+  private async completeForcedChange(accessToken: string, password: string) {
+    const response = await fetch('/api/auth/password-change-complete', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({})) as { error?: string };
+      throw new Error(payload.error || 'Password could not be changed.');
+    }
   }
 
   async updateDisplayName(displayName: string): Promise<void> {

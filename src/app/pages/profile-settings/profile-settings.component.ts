@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, effect, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
+import { evaluatePassword } from 'src/app/core/auth/password-policy';
 import { AuthService } from 'src/app/core/services/auth.service';
 import { OnboardingFeature, OnboardingService } from 'src/app/core/services/onboarding.service';
 
@@ -23,6 +24,12 @@ export class ProfileSettingsComponent {
   isSavingDisplayName = false;
   profileMessage = '';
   profileError = '';
+  currentPassword = '';
+  nextPassword = '';
+  confirmPassword = '';
+  passwordError = '';
+  passwordMessage = '';
+  isChangingPassword = false;
 
   constructor() {
     effect(() => {
@@ -43,6 +50,37 @@ export class ProfileSettingsComponent {
       this.profileError = error instanceof Error ? error.message : 'Display name could not be updated.';
     } finally {
       this.isSavingDisplayName = false;
+    }
+  }
+
+  async changePassword() {
+    if (this.isChangingPassword) return;
+    this.passwordError = '';
+    this.passwordMessage = '';
+    if (!this.currentPassword || this.currentPassword === this.nextPassword) {
+      this.passwordError = 'Enter your current password and choose a different new password.';
+      return;
+    }
+    if (!evaluatePassword(this.nextPassword).acceptable || new TextEncoder().encode(this.nextPassword).length > 72) {
+      this.passwordError = 'Choose a strong new password of no more than 72 bytes.';
+      return;
+    }
+    if (this.nextPassword !== this.confirmPassword) {
+      this.passwordError = 'Password confirmation does not match.';
+      return;
+    }
+
+    this.isChangingPassword = true;
+    try {
+      await this.auth.updatePassword(this.nextPassword, this.session()?.username, this.currentPassword);
+      this.currentPassword = '';
+      this.nextPassword = '';
+      this.confirmPassword = '';
+      this.passwordMessage = 'Password updated.';
+    } catch (error) {
+      this.passwordError = error instanceof Error ? error.message : 'Password could not be updated.';
+    } finally {
+      this.isChangingPassword = false;
     }
   }
 
