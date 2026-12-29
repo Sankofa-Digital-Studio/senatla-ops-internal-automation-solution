@@ -232,6 +232,8 @@ Access the live [Senatla Ops Documentation Portal on GitHub Pages](https://sanko
 
 ## Release policy
 
+See the [dependency verification procedure](docs/dependency-verification.md) for clean installs, audit checks and promotion evidence.
+
 GitHub Issues authorize work. Feature pull requests target `dev`; reviewed releases promote `dev` through `preview` to `main`. CI, database validation, desktop/mobile browser proof, and rollback notes are required before production release. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License and access
