@@ -1,5 +1,7 @@
 # Production Candidate Checklist
 
+- [ ] Verify the [dependency and promotion evidence](dependency-verification.md) for the exact candidate, including both audits and completed native jobs
+
 - [ ] Public Senatla Trading website remains unchanged
 - [ ] `npm run verify` passes with lint, typecheck, headless test and build evidence
 - [ ] Local Supabase reset and pgTAP contracts pass

@@ -70,7 +70,7 @@ test.describe('Live Visual Testing Suite', () => {
     // The code field is displayed with the new password fields
     const codeInput = page.locator('#recovery-code');
     await expect(codeInput).toBeVisible();
-    await expect(page.getByText('One-time recovery code')).toBeVisible();
+    await expect(page.getByText('One-time recovery code', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /save new password/i })).toBeVisible();
 
     // Save screenshot evidence

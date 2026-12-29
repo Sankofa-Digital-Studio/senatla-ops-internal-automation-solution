@@ -2,9 +2,14 @@ import { verifyWorkspaceSnapshot } from './workspace-load-benchmark';
 import { spawnSync } from 'node:child_process';
 import { createClient } from '@supabase/supabase-js';
 import { RESPONSIVE_TEST_ACCOUNTS, RESPONSIVE_TEST_PASSWORD } from './accounts';
+import { assertIsolatedSupabaseUrl } from '../../scripts/isolated-supabase-url.mjs';
 
 export default async function globalSetup() {
   const url = required('SENATLA_SUPABASE_URL');
+  assertIsolatedSupabaseUrl(url);
+  // Verify the expected local database is running before mutating auth users.
+  const localDb = spawnSync('docker', ['inspect', '--format', '{{.State.Running}}', 'supabase_db_senatla-ops'], { encoding: 'utf8' });
+  if (localDb.status !== 0 || localDb.stdout.trim() !== 'true') throw new Error('The local Senatla responsive fixture database is not running.');
   const serviceKey = required('SUPABASE_SERVICE_ROLE_KEY');
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
   const ids = Object.fromEntries(await Promise.all(

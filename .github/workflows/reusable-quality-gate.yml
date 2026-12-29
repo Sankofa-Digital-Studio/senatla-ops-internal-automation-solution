@@ -73,10 +73,19 @@ jobs:
         env:
           SENATLA_API_MODE: ${{ inputs.api-mode }}
           SENATLA_AUTH_REVIEW_BYPASS: "false"
+      - name: Scan client artifact before upload
+        run: node scripts/check-client-bundle.mjs www output/quality-evidence/application-bundle-manifest.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: application-bundle-manifest
+          path: output/quality-evidence/application-bundle-manifest.json
+          if-no-files-found: error
+          retention-days: ${{ inputs.artifact-retention-days }}
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.artifact-name }}
           path: www
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: ${{ inputs.artifact-retention-days }}
 
@@ -96,14 +105,39 @@ jobs:
             echo "Critical or high severity vulnerabilities detected in dependencies." >&2
             exit 1
           }
-      - name: Sanity check client bundle against service key leakage
-        run: |
-          if [ -d "www" ]; then
-            if grep -rn "SUPABASE_SERVICE_ROLE_KEY" www/; then
-              echo "CRITICAL: Service role key string found in client distribution directory." >&2
-              exit 1
-            fi
-          fi
+
+  # This job scans the exact artifact produced by application, rather than
+  # assuming the isolated audit runner has a local www directory. The audit
+  # and the bundle scan are independent: a failed audit cannot skip the scan.
+  client-bundle-scan:
+    needs: application
+    if: ${{ always() && inputs.enable-security-audit }}
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Require successful artifact producer
+        env:
+          APPLICATION_RESULT: ${{ needs.application.result }}
+        run: test "$APPLICATION_RESULT" = success
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: www
+      - uses: actions/download-artifact@v8
+        with:
+          name: application-bundle-manifest
+          path: output/producer-evidence
+      - name: Scan the exact client build; verify producer manifest and commit
+        run: node scripts/check-client-bundle.mjs www output/quality-evidence/client-bundle-scan.json output/producer-evidence/application-bundle-manifest.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: client-bundle-scan-evidence
+          path: output/quality-evidence/client-bundle-scan.json
+          if-no-files-found: error
+          retention-days: ${{ inputs.artifact-retention-days }}
 
   supabase:
     if: inputs.enable-supabase
@@ -140,15 +174,21 @@ jobs:
             exit 1
           fi
 
+          shopt -s nullglob
+          contracts=(supabase/tests/*.sql)
+          if [ "${#contracts[@]}" -eq 0 ]; then
+            echo "No pgTAP contracts found." >&2
+            exit 1
+          fi
           failed=0
-          for test_file in supabase/tests/*.sql; do
+          for test_file in "${contracts[@]}"; do
             echo "Running $test_file"
             set +e
             output="$(docker exec -i "$db_container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$test_file" 2>&1)"
             result=$?
             set -e
             printf '%s\n' "$output"
-            if [ "$result" -ne 0 ] || grep -Eq '(^|[[:space:]])not ok [0-9]+' <<< "$output"; then
+            if [ "$result" -ne 0 ] || ! printf '%s\n' "$output" | node scripts/check-pgtap-output.mjs; then
               failed=1
             fi
           done
@@ -195,10 +235,12 @@ jobs:
           echo "SENATLA_SUPABASE_URL=$API_URL" >> "$GITHUB_ENV"
           echo "SENATLA_SUPABASE_ANON_KEY=$ANON_KEY" >> "$GITHUB_ENV"
           echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY" >> "$GITHUB_ENV"
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:responsive
         env:
           CI: true
+      - name: Verify every browser project has the expected executed coverage
+        run: node scripts/check-responsive-report.mjs output/playwright/results.json
       - if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -208,3 +250,27 @@ jobs:
           retention-days: ${{ inputs.artifact-retention-days }}
       - if: always()
         run: npx --yes supabase@${{ inputs.supabase-version }} stop --no-backup
+
+
+  quality-required:
+    name: quality-required
+    needs: [application, security-audit, client-bundle-scan, supabase, responsive-layout]
+    if: always()
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+      - name: Require success of every applicable quality gate
+        env:
+          ENABLE_APPLICATION: ${{ inputs.enable-application }}
+          ENABLE_SUPABASE: ${{ inputs.enable-supabase }}
+          ENABLE_RESPONSIVE: ${{ inputs.enable-responsive }}
+          ENABLE_SECURITY_AUDIT: ${{ inputs.enable-security-audit }}
+          APPLICATION_RESULT: ${{ needs.application.result }}
+          SUPABASE_RESULT: ${{ needs.supabase.result }}
+          RESPONSIVE_RESULT: ${{ needs.responsive-layout.result }}
+          SECURITY_AUDIT_RESULT: ${{ needs.security-audit.result }}
+          CLIENT_BUNDLE_RESULT: ${{ needs.client-bundle-scan.result }}
+        run: node scripts/check-quality-gate.mjs

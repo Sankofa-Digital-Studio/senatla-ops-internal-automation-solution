@@ -919,3 +919,29 @@ test('office staff cannot generate a bearer recovery code', async () => {
   assert.equal(res.statusCode, 403);
   assert.deepEqual(state.codeCalls, []);
 });
+
+test('manual recovery codes require a named issuer, active director role and completed setup', async () => {
+  process.env.SENATLA_SUPABASE_URL = 'https://project.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-key';
+  for (const [email, role, active, mustChange] of [
+    ['thosontula+other@gmail.com', 'director', true, false],
+    ['director@senatlatrading.com', 'director', true, false],
+    ['thosontula+tag@gmail.com', 'office', true, false],
+    ['thosontula+tag@gmail.com', 'director', false, false],
+    ['thosontula+tag@gmail.com', 'director', true, true],
+  ]) {
+    const { client, state } = createClientDouble({
+      authUser: { id: 'admin-1', email, app_metadata: { must_change_password: mustChange } },
+      adminProfile: { role, is_active: active, organization_id: 'org-1' },
+    });
+    const res = createResponse();
+    await buildAdminUsersHandler({ createAdminClient: () => client })({
+      method: 'PATCH', headers: { authorization: 'Bearer valid-token' },
+      body: { action: 'issue_recovery_code', userId: 'user-2' },
+    }, res);
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.jsonBody.recoveryCode, undefined);
+    assert.deepEqual(state.codeCalls, []);
+    assert.deepEqual(state.resetCalls, []);
+  }
+});

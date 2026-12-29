@@ -4,6 +4,10 @@ All notable Senatla Ops changes are recorded here. Versions follow semantic vers
 
 ## [Unreleased]
 
+### Maintenance
+
+- Align critical CSS and nested selector build dependencies with the UAT lock. Application dependencies and audit thresholds are unchanged.
+
 ## [0.5.9] - 2026-11-21
 
 Comprehensive operations performance, WBS scheduler, vendor state isolation, and governance release.
