@@ -23,6 +23,24 @@ describe('AdminWorkforceComponent', () => {
     expect(h2.textContent).toContain('Workforce Directory');
   });
 
+  it('renders and searches beyond missing and numeric IDs', () => {
+    const employees = component.service.employees;
+    employees.set([
+      { id: 'a', firstName: null, surname: '', idNumber: null },
+      { id: 'b', firstName: 'Test', surname: 'Second', idNumber: 1234567890123 },
+      { id: 'c', firstName: 'Test', surname: 'Last', idNumber: 'UAT-EMP-1234' },
+    ] as unknown as ReturnType<typeof employees>);
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('Name unavailable');
+    expect(text).toContain('ID: Unavailable');
+    expect(text).toContain('12*********23');
+    expect(text).not.toContain('1234567890123');
+    expect(text).toContain('Last, Test');
+    component.searchTerm.set('6789');
+    expect(component.filteredEmployees().map(e => e.id)).toEqual(['b']);
+  });
+
   it('filters employees by search term', () => {
     component.searchTerm.set('NonExistentNameXYZ');
     fixture.detectChanges();

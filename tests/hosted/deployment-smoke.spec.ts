@@ -118,12 +118,12 @@ test('hosted runtime is Supabase-backed and matches the reviewed commit', async 
   });
 });
 
-test('recovery-pin endpoint enforces method guard with JSON rather than SPA fallback', async ({ request }) => {
+test('retired recovery-pin endpoint returns a JSON retirement notice and directs users to one-time codes', async ({ request }) => {
   const response = await request.get('/api/auth/recovery-pin', { failOnStatusCode: false });
-  expect(response.status()).toBe(405);
+  expect(response.status()).toBe(410);
   expect(response.headers()['content-type'] || '').toContain('application/json');
   const body = await response.json() as { error?: string };
-  expect(body.error).toBe('Method not allowed.');
+  expect(body.error).toBe('PIN recovery has been retired. Request a one-time recovery code from your administrator.');
 });
 
 test('preview landing is reachable at the exact URL and exposes the public RBAC overview', async ({ page }, testInfo) => {
@@ -156,14 +156,21 @@ test('preview landing is reachable at the exact URL and exposes the public RBAC 
   });
 });
 
-test('registration route redirects to login and review bypass is absent', async ({ page }) => {
+test('first-time setup shows a required temporary password field, no role picker and no review bypass', async ({ page }) => {
   await page.goto('/register');
-  await expect(page).toHaveURL(new URL('/login', baseUrl).toString());
+  await expect(page).toHaveURL(new URL('/register', baseUrl).toString());
+  await expect(page.getByLabel('Temporary password', { exact: true })).toBeVisible();
+  await expect(page.locator('#login-password:required')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Continue setup' })).toBeVisible();
+  await expect(page.locator('form select, form [name="role"]')).toHaveCount(0);
   const bodyText = (await page.textContent('body')) || '';
   expect(bodyText).not.toContain('Sign in with Google');
   expect(bodyText).not.toContain('Demo Review');
   const localReviewSession = await page.evaluate(() => localStorage.getItem('senatla_ops_local_review_session_v2'));
   expect(localReviewSession).toBeNull();
+  await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+  await expect(page).toHaveURL(new URL('/login', baseUrl).toString());
+  await expect(page.getByRole('button', { name: 'Sign In' })).toBeVisible();
 });
 
 for (const { protectedPath, loginPath } of [

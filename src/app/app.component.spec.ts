@@ -88,6 +88,18 @@ describe('AppComponent', () => {
     expect(app.isPublicRoute()).toBeFalse();
   });
 
+  it('defers the director guide while the login recovery page is active', async () => {
+    spyOn(router, 'navigate').and.resolveTo(true);
+    app.currentPath.set('/login/recovery?forced=1');
+    await auth.login('thosontula+director@gmail.com', 'test-password');
+    fixture.detectChanges();
+    expect(app.showTour()).toBeFalse();
+
+    app.currentPath.set('/director');
+    fixture.detectChanges();
+    expect(app.showTour()).toBeTrue();
+  });
+
   it('keeps the guide closed until password setup is complete and workspace is open', async () => {
     app.currentPath.set('/login/recovery?forced=1');
     await auth.login('thosontula+tag@gmail.com', 'temporary-password');

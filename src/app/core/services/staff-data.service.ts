@@ -734,7 +734,7 @@ export class StaffDataService {
       role: employee.role || 'General Worker',
       siteId: this.cleanText(employee.siteId),
       groupId: this.cleanText(employee.groupId) || undefined,
-      startDate: this.cleanText(employee.startDate) || this.getTodayStr(),
+      startDate: this.cleanText(employee.startDate),
       basicRate: this.clampNumber(employee.basicRate, 0, 1_000_000),
       salaryAdvances: this.clampNumber(employee.salaryAdvances, 0, 1_000_000),
       financials: {

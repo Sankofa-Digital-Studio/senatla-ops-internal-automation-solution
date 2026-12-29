@@ -116,8 +116,8 @@ export class AppComponent {
     effect(() => {
       const session = this.auth.currentSession();
       if (!session || session.mustChangePassword || this.isPublicRoute()) {
-        this.showTour.set(false);
         if (!session || session.mustChangePassword) this.guidedSessionKey = null;
+        this.showTour.set(false);
         return;
       }
       if (session.role !== 'director' || !this.onboarding.shouldAutoOpen(session.userId, session.role)) return;

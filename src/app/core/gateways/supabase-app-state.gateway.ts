@@ -24,7 +24,7 @@ export class SupabaseAppStateGateway implements AppStateGateway {
     ]);
     if (snapshotResult.error || siteResult.error || employeeResult.error) return null;
     const sites = (siteResult.data || []).map((row): Site => ({ id: row.id, organizationId: row.organization_id, name: row.name, location: row.location, managerId: row.manager_profile_id || undefined, isActive: row.is_active }));
-    const employees = (employeeResult.data || []).map((row): Employee => ({ id: row.id, organizationId: row.organization_id, firstName: row.first_name, surname: row.surname, idNumber: row.id_number, role: row.role as Employee['role'], siteId: row.site_id, groupId: row.group_id || undefined, startDate: row.start_date, basicRate: Number(row.basic_rate), salaryAdvances: Number(row.salary_advances), financials: row.financials || {}, logs: row.logs || {}, adjustments: row.adjustments || {}, employmentStatus: row.employment_status as Employee['employmentStatus'], taxRefNumber: row.tax_ref_number || undefined }));
+    const employees = (employeeResult.data || []).map((row): Employee => ({ id: row.id, organizationId: row.organization_id, firstName: row.first_name, surname: row.surname, idNumber: row.id_number ?? '', role: row.role as Employee['role'], siteId: row.site_id, groupId: row.group_id || undefined, startDate: row.start_date ?? '', basicRate: Number(row.basic_rate), salaryAdvances: Number(row.salary_advances), financials: row.financials || {}, logs: row.logs || {}, adjustments: row.adjustments || {}, employmentStatus: row.employment_status as Employee['employmentStatus'], taxRefNumber: row.tax_ref_number || undefined }));
     const snapshot = snapshotResult.data?.snapshot;
     if (!snapshot && !sites.length) return null;
     return {
